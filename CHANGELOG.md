@@ -4,7 +4,10 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.9.1]
+## [0.9.1] — 2026-11-29
+
+*No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after
+RUSTSEC-2026-0620, and the list of reviews has moved to `docs/Reviews.md`.*
 
 ### Changed — the list of reviews moves to `docs/Reviews.md` *(2026-11-21)*
 
