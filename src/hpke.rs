@@ -21,11 +21,21 @@
 //! goal.
 //!
 //! [`Kem`] and [`Aead`] are the lists of the algorithms a header can name, and
-//! HKDF-SHA256 is the only KDF. [`hpke_kem_keypair`] makes a key pair for the
-//! default KEM, X-Wing (MLKEM768-X25519, post-quantum hybrid); [`hpke_seal`]
-//! writes the KEM the recipient's public key is for, told by its length, with
-//! AES-256-GCM; [`hpke_open`] takes the algorithms from the header. A magic, a
-//! version or an id krypto does not know is a hard failure, never a guess.
+//! HKDF-SHA256 is the only KDF. An algorithm is chosen in one of three ways:
+//!
+//! - By default: [`hpke_kem_keypair`] makes a key pair for the default KEM,
+//!   X-Wing (MLKEM768-X25519, post-quantum hybrid); [`hpke_seal`] writes the
+//!   KEM the recipient's public key is for, told by its length, with
+//!   AES-256-GCM; [`hpke_open`] takes the algorithms from the header.
+//! - By an upgrade: [`hpke_upgrade`] opens an envelope as `hpke_open` does and
+//!   seals its content again to an X-Wing public key with AES-256-GCM, in one
+//!   call.
+//! - By name: [`hpke_kem_keypair_with`], [`hpke_seal_with`] and
+//!   [`hpke_open_with`] take the KEM and the AEAD from the caller, and
+//!   `hpke_open_with` opens only an envelope that names them.
+//!
+//! A magic, a version or an id krypto does not know is a hard failure, never a
+//! guess.
 //!
 //! Base mode authenticates no one (RFC 9180 §9.1): whoever holds the
 //! recipient's public key can seal; the caller authenticates the peer's public
@@ -101,7 +111,7 @@ enum Standing {
     /// Offered by name: written, but never chosen as the default.
     ByName,
     /// Read only: still opened, never written.
-    // No entry is read only yet; the standing is there for the day one is retired.
+    // No entry is read only; the standing is there for the day one is retired.
     #[allow(dead_code)]
     ReadOnly,
 }
@@ -113,6 +123,26 @@ fn check_written(standing: Standing, name: &str) -> Result<(), Error> {
         Standing::ReadOnly => Err(Error::Format(format!(
             "{name} is no longer written; what was sealed with it still opens"
         ))),
+    }
+}
+
+/// What an entry of a list is used for, as far as its standing decides.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Operation {
+    /// Making a key pair.
+    KeyPair,
+    /// Sealing an envelope.
+    Seal,
+    /// Opening an envelope, also as the first half of an upgrade.
+    Open,
+}
+
+/// Whether an entry with `standing` may be used for `operation`: a read-only
+/// entry is refused for a key pair and for a seal, and never for an open.
+fn check_use(standing: Standing, name: &str, operation: Operation) -> Result<(), Error> {
+    match operation {
+        Operation::KeyPair | Operation::Seal => check_written(standing, name),
+        Operation::Open => Ok(()),
     }
 }
 
@@ -191,6 +221,22 @@ impl Kem {
             Kem::XWing => Standing::Default,
             Kem::X25519 => Standing::ByName,
         }
+    }
+    /// Refuses a recipient public key that does not have this KEM's length.
+    fn check_public_key(self, public: &[u8]) -> Result<(), Error> {
+        if public.len() != self.public_len() {
+            return Err(self.public_len_error(public.len()));
+        }
+        Ok(())
+    }
+    /// The `Format` error of a seal for a recipient public key of `len` bytes
+    /// that does not have this KEM's length.
+    fn public_len_error(self, len: usize) -> Error {
+        Error::Format(format!(
+            "a recipient public key for {} must be {} bytes, got {len}",
+            self.name(),
+            self.public_len()
+        ))
     }
     /// The KEM a recipient public key is for, told by its length.
     fn for_public_key(public: &[u8]) -> Result<Kem, Error> {
@@ -326,6 +372,12 @@ impl Suite {
         s[8..10].copy_from_slice(&self.aead.id().to_be_bytes());
         s
     }
+    /// Whether each of the three entries may be used for `operation`.
+    fn check_use(self, operation: Operation) -> Result<(), Error> {
+        check_use(self.kem.standing(), self.kem.name(), operation)?;
+        check_use(self.kdf.standing(), self.kdf.name(), operation)?;
+        check_use(self.aead.standing(), self.aead.name(), operation)
+    }
 }
 
 /// The associated data given to the AEAD: the header, then the caller's `aad`.
@@ -339,14 +391,35 @@ fn associated_data(header: &[u8], aad: &[u8]) -> Vec<u8> {
 
 /// New key pair for the default KEM, X-Wing (MLKEM768-X25519). Returns the
 /// private key (32 bytes, as a [`SecretBuf`]) and the public key (1216 bytes).
-/// An envelope [`hpke_seal`] seals to the public key names [`Kem::XWing`].
+/// An envelope sealed to the public key with [`hpke_seal`] names
+/// [`Kem::XWing`]. It is [`hpke_kem_keypair_with`] with the default KEM.
 pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
-    let kem = default_entry(&Kem::ALL, Kem::standing, "KEM")?;
-    check_written(kem.standing(), kem.name())?;
+    hpke_kem_keypair_with(default_entry(&Kem::ALL, Kem::standing, "KEM")?)
+}
+
+/// New key pair for the named KEM. Returns the private key, as a
+/// [`SecretBuf`], and the public key, with the sizes of `kem`: 32 and 1216
+/// bytes for [`Kem::XWing`], 32 and 32 bytes for [`Kem::X25519`].
+///
+/// A KEM that is read only is refused with `Format`. A failure of the random
+/// source is `Hardening`, and so is a key pair without the sizes of `kem`.
+pub fn hpke_kem_keypair_with(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error> {
+    check_use(kem.standing(), kem.name(), Operation::KeyPair)?;
     let res = new_keypair(kem);
     // The frames below held the seed and the expanded key.
     crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
-    res
+    let (secret, public) = res?;
+    if secret.len() != kem.secret_len() || public.len() != kem.public_len() {
+        return Err(Error::Hardening(format!(
+            "a new {} key pair has a {}-byte private key and a {}-byte public key, not {} and {}",
+            kem.name(),
+            secret.len(),
+            public.len(),
+            kem.secret_len(),
+            kem.public_len()
+        )));
+    }
+    Ok((secret, public))
 }
 
 /// A new key pair for `kem`. Kept out of line, so the caller's `scrub_stack`
@@ -392,8 +465,52 @@ fn xwing_keypair_from_seed(
 /// [`MAX_DERIVE_INPUT_BYTES`], `aad` at most [`MAX_AAD_BYTES`], plaintext at
 /// most [`MAX_DATA_BYTES`] — all `Format`, checked before any crypto runs, in
 /// that order and before the public key's length. A non-contributory X25519
-/// public key is `Auth`.
+/// public key is `Auth`, and so is an X-Wing public key whose X25519 part (its
+/// last 32 bytes) is non-contributory: that part would add nothing secret, and
+/// an envelope sealed to the X-Wing key of all zeros could be opened by anyone.
 pub fn hpke_seal(
+    recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    plaintext: &SecretBuf,
+) -> Result<Vec<u8>, Error> {
+    seal_envelope(None, None, recipient_public, info, aad, plaintext)
+}
+
+/// Seal `plaintext` with the named KEM and AEAD: [`hpke_seal`], with the
+/// algorithms the caller names instead of the default ones. Returns the
+/// envelope, whose header names `kem` and `aead`.
+///
+/// `info`, `aad` and the plaintext have the limits of `hpke_seal` and are
+/// checked first, in the same order; then a `recipient_public` that does not
+/// have the public-key length of `kem` (1216 bytes for X-Wing, 32 for X25519)
+/// is `Format`, and so is a `kem` or `aead` that is read only. All of it comes
+/// before any crypto runs. A non-contributory X25519 public key, or an X-Wing
+/// public key whose X25519 part is non-contributory, is `Auth`.
+pub fn hpke_seal_with(
+    kem: Kem,
+    aead: Aead,
+    recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    plaintext: &SecretBuf,
+) -> Result<Vec<u8>, Error> {
+    seal_envelope(
+        Some(kem),
+        Some(aead),
+        recipient_public,
+        info,
+        aad,
+        plaintext,
+    )
+}
+
+/// The seal of [`hpke_seal`], [`hpke_seal_with`] and [`hpke_upgrade`]. A `kem`
+/// or `aead` of `None` is chosen by default: the KEM the recipient public key
+/// is for, told by its length, and the default AEAD.
+fn seal_envelope(
+    kem: Option<Kem>,
+    aead: Option<Aead>,
     recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
@@ -402,14 +519,23 @@ pub fn hpke_seal(
     check_info(info)?;
     check_aad(aad)?;
     check_data_len("plaintext", plaintext.len())?;
-    let suite = Suite {
-        kem: Kem::for_public_key(recipient_public)?,
-        kdf: default_entry(&Kdf::ALL, Kdf::standing, "KDF")?,
-        aead: default_entry(&Aead::ALL, Aead::standing, "AEAD")?,
+    let kem = match kem {
+        Some(kem) => {
+            kem.check_public_key(recipient_public)?;
+            kem
+        }
+        None => Kem::for_public_key(recipient_public)?,
     };
-    check_written(suite.kem.standing(), suite.kem.name())?;
-    check_written(suite.kdf.standing(), suite.kdf.name())?;
-    check_written(suite.aead.standing(), suite.aead.name())?;
+    let aead = match aead {
+        Some(aead) => aead,
+        None => default_entry(&Aead::ALL, Aead::standing, "AEAD")?,
+    };
+    let suite = Suite {
+        kem,
+        kdf: default_entry(&Kdf::ALL, Kdf::standing, "KDF")?,
+        aead,
+    };
+    suite.check_use(Operation::Seal)?;
 
     let header = suite.header();
     let ad = associated_data(&header, aad);
@@ -434,19 +560,110 @@ pub fn hpke_seal(
 /// The checks, in this order: an envelope over [`MAX_HPKE_ENVELOPE_BYTES`] is
 /// `Format`; shorter than 4 bytes or not starting with `FAFH`, `Format`; cut
 /// short of the 11-byte header, `Format`; a version other than 1, `Format`; a
-/// `kem_id`, `kdf_id` or `aead_id` not in its list, `Format`; `info` empty or
-/// over [`MAX_DERIVE_INPUT_BYTES`], or `aad` over [`MAX_AAD_BYTES`], `Format`;
-/// cut short of the `enc` of the named KEM, `Format`; a body after `enc`
-/// shorter than the tag, `Auth`. Then a private key of the wrong length for the
-/// named KEM is `Format`, and a wrong key, a non-contributory `enc`, a changed
-/// header, `enc` or body, or an `info` or `aad` other than at sealing is
-/// `Auth`.
+/// `kem_id`, `kdf_id` or `aead_id` not in its list, `Format`; longer than
+/// [`MAX_DATA_BYTES`] with the header, the `enc` of the named KEM and the tag,
+/// `Format`; `info` empty or over [`MAX_DERIVE_INPUT_BYTES`], or `aad` over
+/// [`MAX_AAD_BYTES`], `Format`; cut short of the `enc` of the named KEM,
+/// `Format`; a body after `enc` shorter than the tag, `Auth`. Then a private
+/// key of the wrong length for the named KEM is `Format`, and a wrong key, a
+/// non-contributory `enc`, a changed header, `enc` or body, or an `info` or
+/// `aad` other than at sealing is `Auth`.
 pub fn hpke_open(
     recipient_secret: &SecretBuf,
     info: &[u8],
     aad: &[u8],
     envelope: &[u8],
 ) -> Result<SecretBuf, Error> {
+    open_envelope(None, recipient_secret, info, aad, envelope)
+}
+
+/// Open an envelope only if its header names `kem` and `aead`: [`hpke_open`],
+/// with one more check right after the ids in the header have been found in
+/// their lists, where a `kem_id` or `aead_id` other than the named one is
+/// `Format`. A read-only algorithm can be named, since reading is never
+/// refused. Every other check and error is that of `hpke_open`, in its order.
+pub fn hpke_open_with(
+    kem: Kem,
+    aead: Aead,
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> Result<SecretBuf, Error> {
+    open_envelope(Some((kem, aead)), recipient_secret, info, aad, envelope)
+}
+
+/// Upgrade an envelope to the default KEM and AEAD, X-Wing and AES-256-GCM:
+/// open it with `old_recipient_secret`, the algorithms taken from its header
+/// as in [`hpke_open`], and seal the content again to `new_recipient_public`,
+/// in one call. Returns the new envelope. The content stays in a
+/// [`SecretBuf`] in between, and `info` and `aad` are the same for both
+/// halves. An envelope that already names X-Wing and AES-256-GCM is sealed
+/// again all the same.
+///
+/// The checks of `hpke_open` on the envelope, `info` and `aad` that come
+/// before any crypto run first, in its order. Then, before the envelope is
+/// opened, `new_recipient_public` is checked completely, and each refusal of
+/// it is `Format`, with a message about the new recipient public key: a key
+/// that is not an X-Wing public key (1216 bytes), a key the ML-KEM check of an
+/// encapsulation key refuses, and a key whose X25519 part, its last 32 bytes,
+/// is non-contributory. The errors of the opening are then those of
+/// `hpke_open`, so `Auth` from an upgrade is always about the old envelope,
+/// the old private key, `info` or `aad`.
+pub fn hpke_upgrade(
+    old_recipient_secret: &SecretBuf,
+    new_recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let parts = read_envelope(None, info, aad, envelope)?;
+    let new_kem = default_entry(&Kem::ALL, Kem::standing, "KEM")?;
+    check_recipient_public(new_kem, new_recipient_public)
+        .map_err(|fault| fault.upgrade_error(new_kem, new_recipient_public))?;
+    let content = open_parts_of(&parts, old_recipient_secret, info, aad)?;
+    seal_envelope(
+        Some(new_kem),
+        None,
+        new_recipient_public,
+        info,
+        aad,
+        &content,
+    )
+}
+
+/// The open of [`hpke_open`] and [`hpke_open_with`]; `named` is the KEM and
+/// AEAD the caller names, if it names them.
+fn open_envelope(
+    named: Option<(Kem, Aead)>,
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> Result<SecretBuf, Error> {
+    let parts = read_envelope(named, info, aad, envelope)?;
+    open_parts_of(&parts, recipient_secret, info, aad)
+}
+
+/// An envelope that has passed the checks of an open that come before any
+/// crypto: its suite, its header, `enc`, and the body after `enc`.
+struct EnvelopeParts<'a> {
+    suite: Suite,
+    header: &'a [u8],
+    enc: &'a [u8],
+    body: &'a [u8],
+}
+
+/// The checks of an open that come before any crypto, in the order
+/// [`hpke_open`] documents. With `named`, an envelope whose `kem_id` or
+/// `aead_id` is not the named one is `Format`, checked right after the ids
+/// have been found in their lists and before the limit for the named KEM.
+fn read_envelope<'a>(
+    named: Option<(Kem, Aead)>,
+    info: &[u8],
+    aad: &[u8],
+    envelope: &'a [u8],
+) -> Result<EnvelopeParts<'a>, Error> {
     if envelope.len() > MAX_HPKE_ENVELOPE_BYTES {
         return Err(Error::Format(format!(
             "envelope is {} bytes — max {MAX_HPKE_ENVELOPE_BYTES}",
@@ -491,6 +708,37 @@ pub fn hpke_open(
             ))
         })?,
     };
+    if let Some((kem, aead)) = named {
+        if suite.kem != kem {
+            return Err(Error::Format(format!(
+                "the envelope names kem_id={kem_id:#06x} ({}), not the kem_id={:#06x} ({}) \
+                 the caller named",
+                suite.kem.name(),
+                kem.id(),
+                kem.name()
+            )));
+        }
+        if suite.aead != aead {
+            return Err(Error::Format(format!(
+                "the envelope names aead_id={aead_id:#06x} ({}), not the aead_id={:#06x} ({}) \
+                 the caller named",
+                suite.aead.name(),
+                aead.id(),
+                aead.name()
+            )));
+        }
+    }
+    // The limit for the named KEM: an envelope longer than the largest
+    // plaintext allows is refused before anything is decrypted.
+    let kem_limit = MAX_DATA_BYTES + HPKE_HEADER_LEN + suite.kem.enc_len() + suite.aead.tag_len();
+    if envelope.len() > kem_limit {
+        return Err(Error::Format(format!(
+            "envelope is {} bytes — max {kem_limit} for kem_id={kem_id:#06x} ({})",
+            envelope.len(),
+            suite.kem.name()
+        )));
+    }
+    suite.check_use(Operation::Open)?;
     check_info(info)?;
     check_aad(aad)?;
     let enc_len = suite.kem.enc_len();
@@ -505,9 +753,31 @@ pub fn hpke_open(
     if body.len() < suite.aead.tag_len() {
         return Err(Error::Auth);
     }
+    Ok(EnvelopeParts {
+        suite,
+        header,
+        enc,
+        body,
+    })
+}
 
-    let ad = associated_data(header, aad);
-    let res = open_parts(suite, recipient_secret, info, &ad, enc, body);
+/// The crypto of an open, on an envelope [`read_envelope`] has checked.
+/// Returns the plaintext.
+fn open_parts_of(
+    parts: &EnvelopeParts<'_>,
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    aad: &[u8],
+) -> Result<SecretBuf, Error> {
+    let ad = associated_data(parts.header, aad);
+    let res = open_parts(
+        parts.suite,
+        recipient_secret,
+        info,
+        &ad,
+        parts.enc,
+        parts.body,
+    );
     // The frames below held the private key copies, the shared secret, the
     // schedule secret, the AEAD key and plaintext copies.
     crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
@@ -576,14 +846,20 @@ fn open_parts(
 }
 
 /// The KEM's `Encap` to `recipient_public`: returns `enc` and the shared
-/// secret, in locked memory. Kept out of line, so the caller's `scrub_stack`
-/// reaches this frame.
+/// secret, in locked memory. An X-Wing public key the ML-KEM check refuses is
+/// `Format`; a non-contributory X25519 public key, or a non-contributory
+/// X25519 part of an X-Wing public key, is `Auth`. Kept out of line, so the
+/// caller's `scrub_stack` reaches this frame.
 #[inline(never)]
 fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf), Error> {
     match kem {
         Kem::XWing => {
+            check_recipient_public(kem, recipient_public)
+                .map_err(|fault| fault.seal_error(kem, recipient_public))?;
+            // The key has passed the ML-KEM check above; it is parsed again
+            // here to encapsulate to it.
             let ek = EncapsulationKey::new_from_slice(recipient_public)
-                .map_err(|_| Error::Format("malformed X-Wing public key".into()))?;
+                .map_err(|_| PublicKeyFault::MlKem.seal_error(kem, recipient_public))?;
             // Deterministic entry point with randomness drawn through krypto's
             // own source: the system-RNG `encapsulate()` panics on RNG failure;
             // here a failure is `Hardening` like everywhere else in the crate.
@@ -599,6 +875,85 @@ fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf)
             let shared = dhkem_shared_secret(&dh, &enc, recipient_public)?;
             Ok((enc.to_vec(), shared))
         }
+    }
+}
+
+/// What [`check_recipient_public`] finds wrong with a recipient public key.
+/// The seal and the upgrade each turn it into their own answer.
+#[derive(Debug)]
+enum PublicKeyFault {
+    /// The key does not have the public-key length of the KEM.
+    Length,
+    /// The ML-KEM check of an encapsulation key refuses the ML-KEM part of an
+    /// X-Wing key.
+    MlKem,
+    /// The key's X25519 part (the whole key for X25519, the last 32 bytes for
+    /// X-Wing) is non-contributory.
+    NonContributory,
+    /// The check could not be made; the error is that of the step that failed.
+    Unchecked(Error),
+}
+
+impl PublicKeyFault {
+    /// The answer of [`hpke_seal`] and [`hpke_seal_with`]: `Format` for a key
+    /// of the wrong length or one the ML-KEM check refuses, `Auth` for a
+    /// non-contributory X25519 part.
+    fn seal_error(self, kem: Kem, public: &[u8]) -> Error {
+        match self {
+            PublicKeyFault::Length => kem.public_len_error(public.len()),
+            PublicKeyFault::MlKem => Error::Format("malformed X-Wing public key".into()),
+            PublicKeyFault::NonContributory => Error::Auth,
+            PublicKeyFault::Unchecked(e) => e,
+        }
+    }
+
+    /// The answer of [`hpke_upgrade`] about its new key: `Format` for every
+    /// refusal, so that `Auth` from an upgrade is always about what it opens.
+    fn upgrade_error(self, kem: Kem, public: &[u8]) -> Error {
+        match self {
+            PublicKeyFault::Length => Error::Format(format!(
+                "the upgrade seals to a key of the newest kind, {}: the new recipient public key \
+                 must be {} bytes, got {}",
+                kem.name(),
+                kem.public_len(),
+                public.len()
+            )),
+            PublicKeyFault::MlKem => Error::Format(format!(
+                "the new recipient public key is a malformed {} public key: the ML-KEM check of \
+                 an encapsulation key refuses its ML-KEM part",
+                kem.name()
+            )),
+            PublicKeyFault::NonContributory => Error::Format(
+                "the X25519 part of the new recipient public key, its last 32 bytes, is \
+                 non-contributory"
+                    .into(),
+            ),
+            PublicKeyFault::Unchecked(e) => e,
+        }
+    }
+}
+
+/// Checks `public` completely as a recipient public key for `kem`: its
+/// length, for X-Wing the ML-KEM check of an encapsulation key on its ML-KEM
+/// part, and that its X25519 part (the whole key for X25519, the last 32 bytes
+/// for X-Wing) is contributory. The X25519 part is checked by a key agreement
+/// with a throwaway key, whose result is dropped.
+fn check_recipient_public(kem: Kem, public: &[u8]) -> Result<(), PublicKeyFault> {
+    if public.len() != kem.public_len() {
+        return Err(PublicKeyFault::Length);
+    }
+    let x25519_part = match kem {
+        Kem::XWing => {
+            EncapsulationKey::new_from_slice(public).map_err(|_| PublicKeyFault::MlKem)?;
+            &public[HPKE_XWING_PUBLIC_LEN - X25519_KEY_LEN..]
+        }
+        Kem::X25519 => public,
+    };
+    let (throwaway, _) = x25519_keypair().map_err(PublicKeyFault::Unchecked)?;
+    match x25519_shared(&throwaway, x25519_part) {
+        Ok(_) => Ok(()),
+        Err(Error::Auth) => Err(PublicKeyFault::NonContributory),
+        Err(e) => Err(PublicKeyFault::Unchecked(e)),
     }
 }
 
@@ -767,9 +1122,10 @@ fn key_schedule_for_suite_id(
     Ok((key, base_nonce))
 }
 
-/// How much of the stack below `hpke_kem_keypair`, `hpke_seal` and `hpke_open`
-/// is overwritten after the crypto (SPEC-memory §6). Sized like
-/// `AEAD_SCRUB_BYTES` in aead.rs — whose measurement covers the cipher family:
+/// How much of the stack is overwritten after the crypto of each key pair,
+/// seal and open of this module, the halves of an upgrade included
+/// (SPEC-memory §6). Sized like `AEAD_SCRUB_BYTES` in aead.rs — whose
+/// measurement covers the cipher family:
 /// below the caller of `seal`/`open` the deepest of the three algorithms used
 /// about 9.9 KiB in an optimised build and 55.9 KiB in a debug build — with
 /// margin for the ML-KEM-768 frames the X-Wing path adds on top. The HKDF/HMAC
@@ -859,6 +1215,68 @@ mod lists {
         assert_eq!(Kdf::from_id(0x0002), None);
         assert_eq!(Aead::from_id(0x0001), None);
     }
+
+    /// A read-only entry is refused for a key pair and for a seal, and not for
+    /// an open. No entry is read only, so the decision is tested here.
+    #[test]
+    fn a_read_only_entry_is_refused_for_writing_only() {
+        for operation in [Operation::KeyPair, Operation::Seal] {
+            assert!(
+                matches!(
+                    check_use(Standing::ReadOnly, "Retired", operation),
+                    Err(Error::Format(_))
+                ),
+                "{operation:?}"
+            );
+        }
+        assert!(check_use(Standing::ReadOnly, "Retired", Operation::Open).is_ok());
+    }
+
+    /// The variants given, as an array, after a `match` that names each of
+    /// them and has no catch-all arm: a variant of the enum that is not given
+    /// does not compile.
+    macro_rules! every_variant {
+        ($list:ident: $($variant:ident),+) => {{
+            let variants = [$($list::$variant),+];
+            for v in variants {
+                match v {
+                    $($list::$variant => {})+
+                }
+            }
+            variants
+        }};
+    }
+
+    /// `all` holds each of `variants` once, and nothing else.
+    fn holds_exactly<T: PartialEq + std::fmt::Debug>(all: &[T], variants: &[T]) {
+        assert_eq!(all.len(), variants.len(), "{all:?} against {variants:?}");
+        for v in variants {
+            assert_eq!(all.iter().filter(|a| *a == v).count(), 1, "{v:?}");
+        }
+    }
+
+    /// `Kem::ALL` holds every variant of `Kem`.
+    #[test]
+    fn kem_all_holds_every_variant() {
+        holds_exactly(&Kem::ALL, &every_variant!(Kem: XWing, X25519));
+    }
+
+    /// `Kdf::ALL` holds every variant of `Kdf`.
+    #[test]
+    fn kdf_all_holds_every_variant() {
+        holds_exactly(&Kdf::ALL, &every_variant!(Kdf: HkdfSha256));
+    }
+
+    /// `Aead::ALL` holds every variant of `Aead`.
+    #[test]
+    fn aead_all_holds_every_variant() {
+        holds_exactly(&Aead::ALL, &every_variant!(Aead: Aes256Gcm));
+    }
+}
+
+#[cfg(test)]
+mod envelope {
+    use super::*;
 
     /// The whole header is in the associated data: an envelope whose AEAD was
     /// given the caller's `aad` alone does not open, while the same parts

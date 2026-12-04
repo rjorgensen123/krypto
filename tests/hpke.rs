@@ -2,10 +2,11 @@
 //! HPKE base mode: the envelope layout, roundtrips, and failure modes. The
 //! published test vectors are checked in `src/hpke.rs`, at the inner steps.
 
-use krypto::exchange::x25519_keypair;
+use krypto::exchange::{x25519_keypair, X25519_KEY_LEN};
 use krypto::hpke::{
-    hpke_kem_keypair, hpke_open, hpke_seal, HPKE_HEADER_LEN, HPKE_KEM_ID, HPKE_KEM_XWING_ID,
-    HPKE_XWING_PUBLIC_LEN, MAX_HPKE_ENVELOPE_BYTES,
+    hpke_kem_keypair, hpke_kem_keypair_with, hpke_open, hpke_open_with, hpke_seal, hpke_seal_with,
+    hpke_upgrade, Aead, Kem, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KEM_ID,
+    HPKE_KEM_XWING_ID, HPKE_XWING_PUBLIC_LEN, HPKE_XWING_SECRET_LEN, MAX_HPKE_ENVELOPE_BYTES,
 };
 use krypto::{Error, SecretBuf, MAX_DATA_BYTES};
 
@@ -21,6 +22,12 @@ fn recipients() -> [(SecretBuf, Vec<u8>, usize); 2] {
         (x_secret, x_public.to_vec(), 32),
         (xw_secret, xw_public, 1120),
     ]
+}
+
+/// A valid header for the KEM `kem_id`, with HKDF-SHA256 and AES-256-GCM.
+fn header(kem_id: u16) -> Vec<u8> {
+    let [k0, k1] = kem_id.to_be_bytes();
+    vec![b'F', b'A', b'F', b'H', 1, k0, k1, 0x00, 0x01, 0x00, 0x02]
 }
 
 /// `envelope` with `bytes` written at `at`.
@@ -66,23 +73,6 @@ fn hpke_seal_open_roundtrip() {
     pt2.expose(|p| assert_eq!(p, msg));
 }
 
-/// Every one of the 11 header bytes, changed, makes the envelope fail to open.
-#[test]
-fn every_header_byte_changed_fails_to_open() {
-    for (recipient_secret, public, _) in recipients() {
-        let envelope = hpke_seal(&public, b"ctx", b"aad", &secret(b"m")).unwrap();
-        for at in 0..HPKE_HEADER_LEN {
-            let mut bad = envelope.clone();
-            bad[at] ^= 0x01;
-            let res = hpke_open(&recipient_secret, b"ctx", b"aad", &bad);
-            assert!(
-                matches!(res, Err(Error::Format(_) | Error::Auth)),
-                "header byte {at} changed: {res:?}"
-            );
-        }
-    }
-}
-
 /// A header krypto does not read is `Format`: a wrong magic, version 2,
 /// AES-128-GCM (0x0001), ChaCha20Poly1305 (0x0003), HKDF-SHA384 (0x0002) and a
 /// KEM that is not in the list (DHKEM(P-256), 0x0010).
@@ -104,14 +94,31 @@ fn headers_krypto_does_not_read_are_format() {
 }
 
 /// The limit is the largest plaintext with the header, X-Wing's `enc` and the
-/// tag; one byte more is `Format`.
+/// tag; one byte more is `Format`, behind a valid X-Wing header.
 #[test]
 fn an_envelope_over_the_limit_is_format() {
     assert_eq!(MAX_HPKE_ENVELOPE_BYTES, MAX_DATA_BYTES + 1147);
-    let (recipient_secret, _) = x25519_keypair().unwrap();
-    let huge = vec![0u8; MAX_HPKE_ENVELOPE_BYTES + 1];
+    let (recipient_secret, _) = hpke_kem_keypair().unwrap();
+    let mut huge = vec![0u8; MAX_HPKE_ENVELOPE_BYTES + 1];
+    huge[..HPKE_HEADER_LEN].copy_from_slice(&header(HPKE_KEM_XWING_ID));
     assert!(matches!(
         hpke_open(&recipient_secret, b"ctx", b"", &huge),
+        Err(Error::Format(_))
+    ));
+}
+
+/// Once the header names X25519, the limit is the largest plaintext with the
+/// header, X25519's 32-byte `enc` and the tag: one byte more is `Format`,
+/// though it is within `MAX_HPKE_ENVELOPE_BYTES`.
+#[test]
+fn an_x25519_envelope_over_its_limit_is_format() {
+    let limit = MAX_DATA_BYTES + 11 + 32 + 16;
+    let (recipient_secret, _) = x25519_keypair().unwrap();
+    let mut long = vec![0u8; limit + 1];
+    long[..HPKE_HEADER_LEN].copy_from_slice(&header(HPKE_KEM_ID));
+    assert!(long.len() <= MAX_HPKE_ENVELOPE_BYTES);
+    assert!(matches!(
+        hpke_open(&recipient_secret, b"ctx", b"", &long),
         Err(Error::Format(_))
     ));
 }
@@ -213,6 +220,22 @@ fn hpke_seal_input_limits() {
     ));
 }
 
+/// An X-Wing public key whose X25519 part, its last 32 bytes, is
+/// non-contributory is `Auth` at sealing, as such an X25519 key is: the
+/// all-zero key, and a real key with its last 32 bytes set to zero. The real
+/// key still seals.
+#[test]
+fn an_x_wing_key_with_a_non_contributory_x25519_part_is_auth() {
+    let m = secret(b"m");
+    let (_, public) = hpke_kem_keypair().unwrap();
+    let zeroed = with(&public, HPKE_XWING_PUBLIC_LEN - 32, &[0u8; 32]);
+    for key in [vec![0u8; HPKE_XWING_PUBLIC_LEN], zeroed] {
+        let res = hpke_seal(&key, b"ctx", b"", &m);
+        assert!(matches!(res, Err(Error::Auth)), "{res:?}");
+    }
+    assert!(hpke_seal(&public, b"ctx", b"", &m).is_ok());
+}
+
 /// X-Wing (the post-quantum hybrid) is what `hpke_seal` writes for an X-Wing
 /// public key, and what `hpke_open` reads back from the envelope's `kem_id`.
 #[test]
@@ -279,4 +302,164 @@ fn hpke_kem_is_chosen_by_key_and_read_from_envelope() {
         hpke_seal(&[0u8; 100], info, b"", &secret(b"m")),
         Err(Error::Format(_))
     ));
+}
+
+/// `hpke_kem_keypair_with` makes keys of the sizes of the named KEM, and a seal
+/// to the public key opens with the private key.
+#[test]
+fn hpke_kem_keypair_with_makes_keys_of_the_named_kem() {
+    for (kem, secret_len, public_len) in [
+        (Kem::XWing, HPKE_XWING_SECRET_LEN, HPKE_XWING_PUBLIC_LEN),
+        (Kem::X25519, X25519_KEY_LEN, X25519_KEY_LEN),
+    ] {
+        let (private, public) = hpke_kem_keypair_with(kem).unwrap();
+        assert_eq!(private.len(), secret_len, "{kem:?}");
+        assert_eq!(public.len(), public_len, "{kem:?}");
+        let envelope = hpke_seal(&public, b"ctx", b"", &secret(b"m")).unwrap();
+        let pt = hpke_open(&private, b"ctx", b"", &envelope).unwrap();
+        pt.expose(|p| assert_eq!(p, b"m"));
+    }
+}
+
+/// `hpke_seal_with` writes the named KEM and AEAD into the header, and the
+/// envelope opens; a public key of the other KEM's length is `Format`, with a
+/// message that names the KEM, the length it needs and the length given.
+#[test]
+fn hpke_seal_with_writes_the_named_algorithms() {
+    let (x_secret, x_public) = x25519_keypair().unwrap();
+    let (xw_secret, xw_public) = hpke_kem_keypair().unwrap();
+    let x = (Kem::X25519, HPKE_KEM_ID, &x_secret, &x_public[..]);
+    let xw = (Kem::XWing, HPKE_KEM_XWING_ID, &xw_secret, &xw_public[..]);
+    let m = secret(b"m");
+    for ((kem, kem_id, private, public), (_, _, _, other_public)) in [(x, xw), (xw, x)] {
+        let envelope = hpke_seal_with(kem, Aead::Aes256Gcm, public, b"ctx", b"", &m).unwrap();
+        assert_eq!(&envelope[5..7], &kem_id.to_be_bytes(), "{kem:?}");
+        assert_eq!(&envelope[9..11], &HPKE_AEAD_AES256GCM_ID.to_be_bytes());
+        let pt = hpke_open(private, b"ctx", b"", &envelope).unwrap();
+        pt.expose(|p| assert_eq!(p, b"m"));
+        // The whole phrase, since the X25519 key agreement's own refusal of a
+        // 1216-byte key also names X25519 and both lengths.
+        let name = if kem == Kem::XWing {
+            "X-Wing"
+        } else {
+            "X25519"
+        };
+        let says = format!(
+            "for {name} must be {} bytes, got {}",
+            public.len(),
+            other_public.len()
+        );
+        match hpke_seal_with(kem, Aead::Aes256Gcm, other_public, b"ctx", b"", &m) {
+            Err(Error::Format(msg)) => assert!(msg.contains(&says), "{kem:?}: {msg}"),
+            other => panic!("{kem:?}: expected Format, got {other:?}"),
+        }
+    }
+}
+
+/// `hpke_open_with` opens an envelope of the named KEM; an envelope of the
+/// other KEM is `Format`, not `Auth`, in both directions.
+#[test]
+fn hpke_open_with_opens_only_the_named_kem() {
+    let (x_secret, x_public) = x25519_keypair().unwrap();
+    let (xw_secret, xw_public) = hpke_kem_keypair().unwrap();
+    let env_x = hpke_seal(&x_public, b"ctx", b"", &secret(b"m")).unwrap();
+    let env_w = hpke_seal(&xw_public, b"ctx", b"", &secret(b"m")).unwrap();
+    for (kem, private, own, other) in [
+        (Kem::X25519, &x_secret, &env_x, &env_w),
+        (Kem::XWing, &xw_secret, &env_w, &env_x),
+    ] {
+        let pt = hpke_open_with(kem, Aead::Aes256Gcm, private, b"ctx", b"", own).unwrap();
+        pt.expose(|p| assert_eq!(p, b"m"));
+        let res = hpke_open_with(kem, Aead::Aes256Gcm, private, b"ctx", b"", other);
+        assert!(matches!(res, Err(Error::Format(_))), "{kem:?}: {res:?}");
+    }
+}
+
+/// `hpke_upgrade` turns an envelope sealed to an X25519 key into one that
+/// names X-Wing and opens with the new private key to the same plaintext; the
+/// old envelope still opens with the old key.
+#[test]
+fn hpke_upgrade_moves_an_x25519_envelope_to_x_wing() {
+    let (old_secret, old_public) = x25519_keypair().unwrap();
+    let (new_secret, new_public) = hpke_kem_keypair().unwrap();
+    let old = hpke_seal(&old_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+
+    let new = hpke_upgrade(&old_secret, &new_public, b"ctx", b"aad", &old).unwrap();
+    assert_eq!(&new[5..7], &HPKE_KEM_XWING_ID.to_be_bytes());
+    let pt = hpke_open(&new_secret, b"ctx", b"aad", &new).unwrap();
+    pt.expose(|p| assert_eq!(p, b"kept"));
+    let pt = hpke_open(&old_secret, b"ctx", b"aad", &old).unwrap();
+    pt.expose(|p| assert_eq!(p, b"kept"));
+}
+
+/// A new public key that is an X25519 key is `Format`: the upgrade seals to a
+/// key of the newest kind only. It is checked before the envelope is opened,
+/// so a wrong old private key does not turn it into `Auth`.
+#[test]
+fn hpke_upgrade_refuses_a_new_key_of_an_older_kind() {
+    let (_, old_public) = x25519_keypair().unwrap();
+    let (wrong_secret, _) = x25519_keypair().unwrap();
+    let (_, x25519_public) = x25519_keypair().unwrap();
+    let old = hpke_seal(&old_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+    let res = hpke_upgrade(&wrong_secret, &x25519_public, b"ctx", b"aad", &old);
+    assert!(matches!(res, Err(Error::Format(_))), "{res:?}");
+}
+
+/// A 1216-byte new public key that the ML-KEM check refuses (every
+/// coefficient over the modulus) is `Format`, checked before the envelope is
+/// opened, so a wrong old private key does not turn it into `Auth`.
+#[test]
+fn hpke_upgrade_refuses_a_new_key_the_ml_kem_check_refuses() {
+    let (_, old_public) = x25519_keypair().unwrap();
+    let (wrong_secret, _) = x25519_keypair().unwrap();
+    let old = hpke_seal(&old_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+    let malformed = [0xFFu8; HPKE_XWING_PUBLIC_LEN];
+    let res = hpke_upgrade(&wrong_secret, &malformed, b"ctx", b"aad", &old);
+    assert!(matches!(res, Err(Error::Format(_))), "{res:?}");
+}
+
+/// The all-zero 1216-byte new public key, whose X25519 part is
+/// non-contributory, is `Format` in an upgrade (it is `Auth` in `hpke_seal`),
+/// and the message names the new key.
+#[test]
+fn hpke_upgrade_refuses_a_new_key_with_a_non_contributory_x25519_part() {
+    let (old_secret, old_public) = x25519_keypair().unwrap();
+    let old = hpke_seal(&old_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+    let zeros = [0u8; HPKE_XWING_PUBLIC_LEN];
+    match hpke_upgrade(&old_secret, &zeros, b"ctx", b"aad", &old) {
+        Err(Error::Format(m)) => assert!(m.contains("new recipient public key"), "{m}"),
+        other => panic!("expected Format, got {other:?}"),
+    }
+}
+
+/// The opening half answers as `hpke_open` does: a wrong old private key and
+/// a wrong `info` are `Auth`.
+#[test]
+fn hpke_upgrade_with_a_wrong_old_key_or_info_is_auth() {
+    let (old_secret, old_public) = x25519_keypair().unwrap();
+    let (wrong_secret, _) = x25519_keypair().unwrap();
+    let (_, new_public) = hpke_kem_keypair().unwrap();
+    let old = hpke_seal(&old_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+    assert!(matches!(
+        hpke_upgrade(&wrong_secret, &new_public, b"ctx", b"aad", &old),
+        Err(Error::Auth)
+    ));
+    assert!(matches!(
+        hpke_upgrade(&old_secret, &new_public, b"other", b"aad", &old),
+        Err(Error::Auth)
+    ));
+}
+
+/// An envelope that already names X-Wing is sealed again, to a second X-Wing
+/// key.
+#[test]
+fn hpke_upgrade_seals_an_x_wing_envelope_again() {
+    let (first_secret, first_public) = hpke_kem_keypair().unwrap();
+    let (second_secret, second_public) = hpke_kem_keypair().unwrap();
+    let first = hpke_seal(&first_public, b"ctx", b"aad", &secret(b"kept")).unwrap();
+
+    let second = hpke_upgrade(&first_secret, &second_public, b"ctx", b"aad", &first).unwrap();
+    assert_eq!(&second[5..7], &HPKE_KEM_XWING_ID.to_be_bytes());
+    let pt = hpke_open(&second_secret, b"ctx", b"aad", &second).unwrap();
+    pt.expose(|p| assert_eq!(p, b"kept"));
 }

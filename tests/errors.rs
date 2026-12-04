@@ -33,7 +33,7 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     let envelope = hpke::hpke_seal(&recipient_public, b"ctx/v1", b"aad", &secret).unwrap();
     let other_recipient = SecretBuf::from_vec(vec![0xa5; 32]).unwrap();
 
-    let cases: [(Error, &str); 10] = [
+    let cases: [(Error, &str); 12] = [
         (
             krypto::open(&other, &blob).unwrap_err(),
             "authentication failure",
@@ -68,6 +68,23 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
         ),
         (
             hpke::hpke_seal(&recipient_public[..31], b"ctx/v1", b"aad", &secret).unwrap_err(),
+            "format error",
+        ),
+        (
+            hpke::hpke_open_with(
+                hpke::Kem::XWing,
+                hpke::Aead::Aes256Gcm,
+                &recipient,
+                b"ctx/v1",
+                b"aad",
+                &envelope,
+            )
+            .unwrap_err(),
+            "format error",
+        ),
+        (
+            hpke::hpke_upgrade(&recipient, &recipient_public, b"ctx/v1", b"aad", &envelope)
+                .unwrap_err(),
             "format error",
         ),
     ];

@@ -427,6 +427,39 @@ def test_hpke_xwing_roundtrip():
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"pq message"
 
 
+def test_hpke_kem_keypair_with():
+    secret, public = hpke.hpke_kem_keypair_with(hpke.Kem.X25519)
+    assert (len(secret), len(public)) == (32, 32)
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"", k.SecretBuf.from_vec(b"m"))
+    assert plain(hpke.hpke_open(secret, b"test/hpke", b"", envelope)) == b"m"
+
+
+def test_hpke_seal_with():
+    _, public = hpke.hpke_kem_keypair()
+    m = k.SecretBuf.from_vec(b"m")
+    envelope = hpke.hpke_seal_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, public, b"test/hpke", b"", m)
+    assert envelope[5:7] == hpke.HPKE_KEM_XWING_ID.to_bytes(2, "big")
+    with pytest.raises(k.FormatError):
+        hpke.hpke_seal_with(hpke.Kem.X25519, hpke.Aead.Aes256Gcm, public, b"test/hpke", b"", m)
+
+
+def test_hpke_open_with():
+    secret, public = exchange.x25519_keypair()
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"", k.SecretBuf.from_vec(b"m"))
+    assert plain(hpke.hpke_open_with(hpke.Kem.X25519, hpke.Aead.Aes256Gcm, secret, b"test/hpke", b"", envelope)) == b"m"
+    with pytest.raises(k.FormatError):
+        hpke.hpke_open_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, secret, b"test/hpke", b"", envelope)
+
+
+def test_hpke_upgrade():
+    old_secret, old_public = exchange.x25519_keypair()
+    new_secret, new_public = hpke.hpke_kem_keypair()
+    old = hpke.hpke_seal(old_public, b"test/hpke", b"aad", k.SecretBuf.from_vec(b"m"))
+    new = hpke.hpke_upgrade(old_secret, new_public, b"test/hpke", b"aad", old)
+    assert new[5:7] == hpke.HPKE_KEM_XWING_ID.to_bytes(2, "big")
+    assert plain(hpke.hpke_open(new_secret, b"test/hpke", b"aad", new)) == b"m"
+
+
 def test_ed25519_verify_and_verify_relaxed():
     """Both Ed25519 verifiers take a normal signature (0.8.2)."""
     assert callable(sign.ed25519_verify_relaxed)

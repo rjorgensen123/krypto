@@ -69,7 +69,9 @@ magic (4) | version (1) | kem_id (2) | kdf_id (2) | aead_id (2) | enc | cipherte
   every input (a `MAX_*` limit, stated in the API document). RFC 9180 makes it optional, empty
   by default; krypto requires one (SPEC-answers).
 - Plaintext limit: the same maximum as blobs. An envelope longer than that limit plus the
-  header, the longest `enc` and the tag is a format error, checked first (SPEC-answers).
+  header, the longest `enc` and the tag is a format error, checked first (SPEC-answers). Once
+  the header has named the KEM, an envelope longer than that KEM allows for the largest
+  plaintext is a format error too, before anything is decrypted.
 
 ### 2.1 Which algorithm is used: the newest by default, an upgrade, or a named one
 
@@ -86,7 +88,9 @@ shape. An algorithm is chosen in one of three ways:
   in between. The caller does not say what it upgrades from or to. The KEM belongs to the key,
   so an upgrade needs a new key pair; the old key pair still opens what was sealed to it. The
   upgrade keeps the caller's `info` and associated data, and refuses a new key that is not of
-  the newest kind.
+  the newest kind. The new key is checked before anything is opened, and a new key that
+  cannot be sealed to is a format error, so that an authentication error from an upgrade is
+  always about what was to be opened.
 - **A named one.** Beside making a key pair, sealing and opening there is a parallel operation
   that takes the algorithm's id: a key pair is made for a named KEM, an envelope is sealed
   with a named KEM and AEAD, and an envelope is opened only if it names the given KEM and
@@ -127,7 +131,9 @@ someone has already recorded is as exposed as it was (section 4).
   schedule's `secret`) are zeroized on drop, and the stack below the operation is overwritten
   afterwards, success or failure (SPEC-memory §6).
 - The X25519 all-zero (non-contributory) result is refused with an authentication error
-  (RFC 9180 §7.1.4), as key agreement already does.
+  (RFC 9180 §7.1.4), as key agreement already does. The same holds for the X25519 part of an
+  X-Wing key, when sealing and when opening: a key of all zeros would otherwise give an
+  envelope that anyone can open.
 - Open failure is an authentication error; a malformed envelope — cut short of its header or
   its `enc`, not krypto's magic, an unknown version or algorithm id, over the limit — is a
   format error. A body shorter than the tag is a changed envelope and an authentication

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Broken input: valid blobs, store files, keys, signatures, hex, base64 and a
-//! PHC string are broken at random places and handed to the functions that read
-//! them, and none of them may panic or take more than 5 seconds; what a call
-//! answers is not checked. Each run draws a new seed and so tries new inputs. A
-//! failure prints its seed, and `KRYPTO_MUTATION_SEED=<seed> cargo test --test
-//! mutation` repeats it exactly.
+//! Broken input: valid blobs, store files, HPKE envelopes, keys, signatures,
+//! hex, base64 and a PHC string are broken at random places and handed to the
+//! functions that read them, and none of them may panic or take more than 5
+//! seconds; what a call answers is not checked. Each run draws a new seed and
+//! so tries new inputs. A failure prints its seed, and
+//! `KRYPTO_MUTATION_SEED=<seed> cargo test --test mutation` repeats it exactly.
 
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -158,7 +158,7 @@ fn no_broken_input_makes_krypto_panic() {
     let (_, xw_pub) = hpke::hpke_kem_keypair().unwrap();
     hpke_envelopes.push(hpke::hpke_seal(&xw_pub, b"ctx", b"aad", &sample).unwrap());
     let master_bytes = vec![(0u8..32).collect()];
-    // The rounds follow what a call costs in a debug build, about 2.5 s in all.
+    // The rounds follow what a call costs in a debug build, about 5 s in all.
     // `password::verify` runs Argon2 (64 MiB or more) whenever its broken input
     // is still a PHC string it accepts, so it has few rounds.
     let targets = vec![
@@ -201,10 +201,22 @@ fn no_broken_input_makes_krypto_panic() {
         target("exchange::x25519_shared", 2000, bob, |b| {
             exchange::x25519_shared(&alice, b).is_ok()
         }),
-        target("hpke::hpke_open", 400, hpke_envelopes, |b| {
+        target("hpke::hpke_open", 400, hpke_envelopes.clone(), |b| {
             hpke::hpke_open(&alice, b"ctx", b"aad", b).is_ok()
         }),
-        target("hpke::hpke_seal", 400, vec![xw_pub], |b| {
+        // Names the KEM the envelope says it has, so that both KEMs are read.
+        target("hpke::hpke_open_with", 100, hpke_envelopes.clone(), |b| {
+            let kem = if b.get(5..7) == Some(&hpke::HPKE_KEM_XWING_ID.to_be_bytes()[..]) {
+                hpke::Kem::XWing
+            } else {
+                hpke::Kem::X25519
+            };
+            hpke::hpke_open_with(kem, hpke::Aead::Aes256Gcm, &alice, b"ctx", b"aad", b).is_ok()
+        }),
+        target("hpke::hpke_upgrade", 100, hpke_envelopes, |b| {
+            hpke::hpke_upgrade(&alice, &xw_pub, b"ctx", b"aad", b).is_ok()
+        }),
+        target("hpke::hpke_seal", 400, vec![xw_pub.clone()], |b| {
             hpke::hpke_seal(b, b"ctx", b"aad", &sample).is_ok()
         }),
         target("MasterKey::from_bytes", 2000, master_bytes, |b| {

@@ -70,15 +70,16 @@ The size caps: `MAX_MASTER_KEY_BYTES` (4 KiB) and `MAX_STORE_BYTES` (16 MiB) *(0
 `MAX_DERIVE_INPUT_BYTES` (1 KiB) *(0.7.0)* for the `info` and `salt` of `derive`, and *(0.8.2)* for
 the salt of `password::derive_key`; `MAX_RANDOM_BYTES` (1 MiB) *(0.7.3)* for `random_bytes` and
 `SecretBuf::random`; `MAX_AAD_BYTES` (1 KiB) *(0.9.0)* for the AAD functions. *(0.9.0)*
-`MAX_DATA_BYTES` (64 MiB) for every amount of data: the plaintext of `seal`, a blob
-(`MAX_DATA_BYTES` + 86 bytes, its header and longest tag), the data of `hmac_sha256`, a message to
+`MAX_DATA_BYTES` (64 MiB) for every amount of data: the plaintext of `seal` and *(0.10.0)* of
+`hpke::hpke_seal` and `hpke::hpke_seal_with`, a blob (`MAX_DATA_BYTES` + 86 bytes, its header and
+longest tag), the data of `hmac_sha256`, a message to
 sign or verify, the bytes `hex` and `base64` encode or decode to, and the content of
 `SecretBuf::from_vec` and `SecretString::from_string`. *(0.9.0)* `password::MAX_PASSWORD_BYTES`
 (1 KiB) and `password::MAX_PHC_BYTES` (512 bytes), and `sign::MAX_ECDSA_P256_PUBLIC_BYTES` (65),
-`sign::MAX_ECDSA_P256_SIG_BYTES` (72) and `sign::MAX_ECDSA_P256_PKCS8_BYTES` (512), and
+`sign::MAX_ECDSA_P256_SIG_BYTES` (72) and `sign::MAX_ECDSA_P256_PKCS8_BYTES` (512), and *(0.10.0)*
 `hpke::MAX_HPKE_ENVELOPE_BYTES` (`MAX_DATA_BYTES` + 1147 bytes: the 11-byte header, X-Wing's
-1120-byte `enc` and the 16-byte tag) for an envelope `hpke_open` takes. Store names
-have their own rules (below). An input over its cap is `Format`. ⚠ *(0.9.0)* That holds also for
+1120-byte `enc` and the 16-byte tag) for an envelope `hpke_open`, `hpke_open_with` and
+`hpke_upgrade` take. Store names have their own rules (below). An input over its cap is `Format`. ⚠ *(0.9.0)* That holds also for
 what was accepted before: a blob over the limit that an older krypto sealed does not open, and a
 password over 1024 bytes is not hashed, verified or used to derive a key.
 
@@ -807,6 +808,12 @@ pub enum Aead { Aes256Gcm }      // #[non_exhaustive]
 pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;
 pub fn hpke_seal(recipient_public: &[u8], info: &[u8], aad: &[u8], plaintext: &SecretBuf) -> Result<Vec<u8>, Error>;
 pub fn hpke_open(recipient_secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> Result<SecretBuf, Error>;
+
+pub fn hpke_upgrade(old_recipient_secret: &SecretBuf, new_recipient_public: &[u8], info: &[u8], aad: &[u8], envelope: &[u8]) -> Result<Vec<u8>, Error>;
+
+pub fn hpke_kem_keypair_with(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error>;
+pub fn hpke_seal_with(kem: Kem, aead: Aead, recipient_public: &[u8], info: &[u8], aad: &[u8], plaintext: &SecretBuf) -> Result<Vec<u8>, Error>;
+pub fn hpke_open_with(kem: Kem, aead: Aead, recipient_secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> Result<SecretBuf, Error>;
 ```
 
 Seal to a recipient's public key, open with the recipient's private key — HPKE base mode as a
@@ -826,7 +833,10 @@ schedule. The AEAD is AES-256-GCM, the only one krypto offers for HPKE. krypto r
 envelopes it makes; reading what other HPKE implementations write is not a goal.
 
 `Kem` and `Aead` are the lists of the algorithms a header can name; HKDF-SHA256 is the only KDF.
-Each entry has its id, its sizes and a standing:
+Inside the crate the lists hold each entry's id, sizes and standing; none of these can be read
+through `Kem` or `Aead`. The ids, and the sizes of `enc`, of an X-Wing key and of the tag, are
+public as the `HPKE_*` constants above; an X25519 key is `exchange::X25519_KEY_LEN` (32) bytes.
+The ids and the standings:
 
 | Kind | Algorithm | Id | Standing |
 |---|---|---|---|
@@ -836,17 +846,28 @@ Each entry has its id, its sizes and a standing:
 | AEAD | AES-256-GCM, `Aead::Aes256Gcm` | 0x0002 | the default |
 
 The default is what is written when the caller names nothing; an entry offered by name is
-written, but never as the default. An entry is never removed: an algorithm that is no longer good
-enough becomes read only, and is then still opened but not written, so a key pair or a seal for
-it is `Format`. No entry is read only. No function takes a `Kem` or an `Aead`; they name the
-entries.
+written when the caller names it. For a KEM the recipient's public key carries the choice, so
+`hpke_seal`, which names nothing, writes X25519 for a 32-byte key; the default KEM is the one
+`hpke_kem_keypair` makes key pairs for and `hpke_upgrade` seals to. An entry is never removed: an
+algorithm that is no longer good enough becomes read only, and is then still opened and upgraded
+but not written, so a key pair or a seal for it is `Format`, also when the caller names it.
 
-`hpke_kem_keypair` makes a key pair for the default KEM, X-Wing: a 32-byte private key and a
-1216-byte public key. `hpke_seal` writes the KEM the recipient public key is for, told by its
-length — 1216 bytes is X-Wing, 32 bytes is X25519 (a key from `exchange::x25519_keypair`) — with
-HKDF-SHA256 and AES-256-GCM. `hpke_open` takes the algorithms from the header, so an envelope
-sealed with an older KEM opens as it is, and a magic, a version or an id krypto does not know
-fails hard (`Format`), never silently. The caller never migrates data to read it.
+An algorithm is chosen in one of three ways:
+
+- **By default, the newest.** `hpke_kem_keypair` makes a key pair for the default KEM, X-Wing: a
+  32-byte private key and a 1216-byte public key. `hpke_seal` writes the KEM the recipient public
+  key is for, told by its length — 1216 bytes is X-Wing, 32 bytes is X25519 (a key from
+  `exchange::x25519_keypair`) — with HKDF-SHA256 and AES-256-GCM. `hpke_open` takes the
+  algorithms from the header, so an envelope sealed with an older KEM opens as it is, and a magic,
+  a version or an id krypto does not know fails hard (`Format`), never silently. The caller never
+  migrates data to read it.
+- **An upgrade.** `hpke_upgrade` opens an envelope with the private key it was sealed to, the
+  algorithms taken from its header as in `hpke_open`, and seals the content again to a public key
+  of the default KEM with the default AEAD, in one call. The caller does not say what it upgrades
+  from or to.
+- **By name.** `hpke_kem_keypair_with`, `hpke_seal_with` and `hpke_open_with` take the KEM and the
+  AEAD from the caller as a `Kem` and an `Aead`, so a caller can hold its whole use to one
+  algorithm.
 
 `info` binds the envelope to its purpose in the key schedule; empty is `Format`, as in
 `MasterKey::derive`. `aad` is the caller's associated data, authenticated after the header; it is
@@ -854,17 +875,49 @@ not stored in the envelope, so the same value must be given at open. Limits, all
 at most `MAX_DERIVE_INPUT_BYTES` (1024), `aad` at most `MAX_AAD_BYTES` (1024), the plaintext at
 most `MAX_DATA_BYTES`, and an envelope at most `MAX_HPKE_ENVELOPE_BYTES`. `hpke_seal` checks
 `info`, `aad` and the plaintext, in that order, before any crypto runs, then the recipient public
-key, which must be exactly 1216 or 32 bytes; a non-contributory X25519 public key is `Auth`.
+key, which must be exactly 1216 or 32 bytes. A 1216-byte public key that the ML-KEM check of an
+encapsulation key refuses is `Format` ("malformed X-Wing public key"). A non-contributory X25519
+public key is `Auth`: an envelope sealed to it could be opened by anyone. So is an X-Wing public
+key whose X25519 part, its last 32 bytes, is non-contributory: that part would add nothing
+secret, and an envelope sealed to the X-Wing key of all zeros could be opened by anyone.
 
 `hpke_open` checks, in this order: an envelope over `MAX_HPKE_ENVELOPE_BYTES` is `Format`;
 shorter than 4 bytes or not starting with `FAFH`, `Format`; cut short of the 11-byte header,
 `Format`; a version other than 1, `Format`; a `kem_id`, `kdf_id` or `aead_id` not in its list —
-AES-128-GCM (0x0001) and ChaCha20Poly1305 (0x0003) among them — `Format`; `info` empty or over
-its limit, or `aad` over its limit, `Format`; cut short of the `enc` of the named KEM, `Format`;
+AES-128-GCM (0x0001) and ChaCha20Poly1305 (0x0003) among them — `Format`; longer than
+`MAX_DATA_BYTES` with the header, the `enc` of the named KEM and the tag, `Format`, so an X25519
+envelope is refused 1088 bytes below `MAX_HPKE_ENVELOPE_BYTES`; `info` empty or over its limit,
+or `aad` over its limit, `Format`; cut short of the `enc` of the named KEM, `Format`;
 a body after `enc` shorter than the tag, `Auth`. After those, a private key of the wrong length
 for the named KEM is `Format`, and a non-contributory `enc`, a changed header, `enc` or body, a
-wrong key, or an `info` or `aad` other than at sealing is `Auth`. The messages carry lengths and
-ids only.
+wrong key, or an `info` or `aad` other than at sealing is `Auth`. The messages carry lengths, ids
+and algorithm names only.
+
+`hpke_kem_keypair_with` makes a key pair for the named KEM: for `Kem::XWing` a 32-byte private key
+and a 1216-byte public key, for `Kem::X25519` a 32-byte private key and a 32-byte public key. A
+named KEM that is read only is `Format`, and a failure of the random source is `Hardening`.
+`hpke_kem_keypair` is `hpke_kem_keypair_with` with the default KEM. `hpke_seal_with` seals as
+`hpke_seal` does, with the named KEM and AEAD written into the header; after the checks of
+`info`, `aad` and the plaintext, a recipient public key that does not have the length of the
+named KEM is `Format`, and so is a named KEM or AEAD that is read only, all before any crypto
+runs. `hpke_open_with` opens as `hpke_open` does, with one more check right after the ids in the
+header have been found in their lists: an envelope whose `kem_id` or `aead_id` is not the named
+one is `Format`, not `Auth`. A read-only algorithm can be named there, since reading is never
+refused.
+
+`hpke_upgrade` uses the same `info` and `aad` for the opening and for the new seal, and the
+content stays in a `SecretBuf` in between. The checks of `hpke_open` on the envelope, `info` and
+`aad` that come before any crypto run first, in its order. Then, before the envelope is opened,
+the new public key is checked completely, and it is refused with `Format` in three ways, each
+with a message about the new recipient public key: when it is not an X-Wing key (1216 bytes),
+when the ML-KEM check of an encapsulation key refuses it, and when its X25519 part, its last 32
+bytes, is non-contributory (which `hpke_seal` answers with `Auth`). Only then is the envelope
+opened, with the errors of `hpke_open`: a wrong old private key, a changed envelope, or an `info`
+or `aad` other than at sealing is `Auth`. So `Auth` from an upgrade is always about what was
+opened, never about the new key. An envelope that already names X-Wing and AES-256-GCM is sealed
+again all the same. The KEM belongs to the key, so an upgrade needs a new key pair, and the old
+private key still opens the old envelope. An upgrade protects the copy that is kept from then on;
+a copy of the old envelope that someone has already recorded is as exposed as it was.
 
 Base mode authenticates no one (RFC 9180 §9.1): authenticate the recipient's public key by your
 own means.
@@ -1087,6 +1140,7 @@ Part of the contract on equal footing with the functions — especially the **ab
 | `SecretString` | `Debug`, `Display`, `Send`, `Sync` *(no own `Drop` — the inner buffer carries it)* |
 | `Error` | `Debug`, `Display`, `std::error::Error`, `From<std::io::Error>` |
 | `Alg` | `Clone`, `Copy`, `PartialEq`, `Eq`, `Debug` |
+| `hpke::Kem`, `hpke::Aead` | `Clone`, `Copy`, `PartialEq`, `Eq`, `Debug` |
 | `Preset` | `Clone`, `Copy`, `Debug` |
 | `MasterKey`, `DerivedKey`, `SecretStore<'a>` | `Send`, `Sync` and the other auto traits; **no written or derived impl** |
 
@@ -1107,7 +1161,7 @@ How the Rust forms read in Python:
 
 | Rust | Python |
 |---|---|
-| `krypto::seal`, `krypto::sign::ed25519_sign`, … | `krypto_py.seal`, `krypto_py.sign.ed25519_sign`, … — the modules `sign`, `exchange`, `password`, `hex`, `base64`, `harden` and `error` too |
+| `krypto::seal`, `krypto::sign::ed25519_sign`, … | `krypto_py.seal`, `krypto_py.sign.ed25519_sign`, … — the modules `sign`, `exchange`, `hpke`, `password`, `hex`, `base64`, `harden` and `error` too |
 | `&[u8]`, `Vec<u8>`, `[u8; N]` | `bytes`; a wrong length for `[u8; N]` is `FormatError` |
 | `&str`, `String` | `str` |
 | `impl AsRef<Path>` | `str` or a path object |
@@ -1117,7 +1171,7 @@ How the Rust forms read in Python:
 | `Error::Io`, `Hardening`, `Format`, `Auth`, `KeyNotFound`, `WrongKey`, `Rollback` *(0.9.0)* | `IoError`, `HardeningError`, `FormatError`, `AuthError`, `KeyNotFoundError`, `WrongKeyError`, `RollbackError`, all subclasses of `krypto_py.Error`, which is a subclass of `Exception`; they are at the module root and in `krypto_py.error`. `RollbackError` has the attributes `file_counter` and `min_counter` |
 | `VERSION` | `VERSION`, and the same value as `__version__` |
 | `SecretBuf::len`, `SecretString::len` | `len()`, and also Python's `len(secret)` |
-| `Alg::Aegis256`, `Preset::High`, … | `Alg.Aegis256`, `password.Preset.High`, …; both compare with `==`, though Rust's `Preset` has no `PartialEq`. They also compare equal to their position as an `int` (0, 1, 2 — not the blob's `alg_id`), and they are not hashable |
+| `Alg::Aegis256`, `Preset::High`, `hpke::Kem::XWing`, `hpke::Aead::Aes256Gcm`, … | `Alg.Aegis256`, `password.Preset.High`, `hpke.Kem.XWing`, `hpke.Aead.Aes256Gcm`, …; all four compare with `==`, though Rust's `Preset` has no `PartialEq`. They also compare equal to their position as an `int` (0, 1, 2 — not the blob's `alg_id` or the HPKE id), and they are not hashable |
 | A value taken by value: `MasterKey::from_bytes(SecretBuf)`, `SecretStore::rotate(self, …)`, `SecretStore::upgrade(self)` | The object is consumed, also when the operation itself fails, and also when `upgrade` on a v2 store writes nothing; using it afterwards is a `ValueError`. An argument of the wrong type is rejected with `TypeError` before anything is consumed |
 | `expose(\|b\| …)`, `expose_str(\|s\| …)` | `expose(f)`, `expose_str(f)`: `f` is called with a copy, and what it returns is returned |
 | `SecretStore<'a>` borrows the `MasterKey` | `SecretStore` keeps the `MasterKey` object alive |

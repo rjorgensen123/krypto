@@ -48,6 +48,14 @@ takes the plaintext as a `SecretBuf`, and the KEM and the AEAD are lists (`Kem`,
 against RFC 9180's vector for X25519 with AES-256-GCM and the HPKE post-quantum draft's vector for
 the X-Wing KEM and key schedule.
 
+### Added — HPKE: an upgrade, and operations that name the algorithm *(2026-12-05)*
+
+`hpke_upgrade` opens an envelope and seals it again to an X-Wing key in one call.
+`hpke_kem_keypair_with`, `hpke_seal_with` and `hpke_open_with` take the KEM and the AEAD by name, so
+a caller can hold to one algorithm. Sealing now refuses an X-Wing key whose X25519 part is
+non-contributory, such as a key of all zeros, and an envelope too long for its KEM is refused before
+anything is decrypted.
+
 ## [0.9.1] — 2026-11-29
 
 *No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after

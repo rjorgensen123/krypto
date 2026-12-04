@@ -571,6 +571,37 @@ stored in the envelope. Base mode authenticates no one — check the recipient's
 your own means. See [SPEC-hpke](../spec/SPEC-hpke.md) for the format and the rules, and the
 post-quantum path (further `kem_id`s beside X-Wing and DHKEM(X25519), without a format change).
 
+A new key pair is made for the newest KEM, X-Wing. An envelope sealed to an older key keeps its
+algorithm until you upgrade it: `hpke_upgrade` opens it with the old private key and seals the
+content again to the new X-Wing public key, in one call, with the same `info` and `aad`; the
+content stays in locked memory in between. Continuing the first example:
+
+```rust
+let (new_priv, new_pub) = hpke::hpke_kem_keypair()?;   // X-Wing: 32-byte private, 1216-byte public key
+let upgraded = hpke::hpke_upgrade(&recipient_priv, &new_pub, b"my-app/envelope/v1", b"aad", &envelope)?;
+let pt = hpke::hpke_open(&new_priv, b"my-app/envelope/v1", b"aad", &upgraded)?;
+```
+
+The KEM belongs to the key, so an upgrade needs a new key pair; the old private key still opens
+the old envelope. The upgrade protects the copy you keep from then on: a copy of the old envelope
+that someone has already recorded is as exposed as it was. The new public key is checked before
+anything is opened: one that is not an X-Wing key, one the ML-KEM check refuses, and one whose
+X25519 part is non-contributory give `Format`, so `Auth` from an upgrade is always about the old
+envelope, the old private key, `info` or `aad`.
+
+To hold your whole use to one algorithm, name it. `hpke_kem_keypair_with`, `hpke_seal_with` and
+`hpke_open_with` take a `Kem` and an `Aead`, and `hpke_open_with` opens only an envelope that names
+them; one that names another gives `Format`. Again continuing the first example:
+
+```rust
+use krypto::hpke::{Aead, Kem};
+
+let info = b"my-app/envelope/v1";
+let (priv_key, pub_key) = hpke::hpke_kem_keypair_with(Kem::XWing)?;
+let envelope = hpke::hpke_seal_with(Kem::XWing, Aead::Aes256Gcm, &pub_key, info, b"aad", &secret)?;
+let pt = hpke::hpke_open_with(Kem::XWing, Aead::Aes256Gcm, &priv_key, info, b"aad", &envelope)?;
+```
+
 *In Python: [Sealing a message to a public key](Python.md#sealing-a-message-to-a-public-key-hpke).*
 
 ## The small utilities

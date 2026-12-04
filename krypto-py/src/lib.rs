@@ -806,6 +806,15 @@ enum Kem {
     X25519,
 }
 
+impl From<Kem> for krypto::hpke::Kem {
+    fn from(k: Kem) -> Self {
+        match k {
+            Kem::XWing => krypto::hpke::Kem::XWing,
+            Kem::X25519 => krypto::hpke::Kem::X25519,
+        }
+    }
+}
+
 /// `krypto::hpke::Aead`.
 #[pyclass(eq, eq_int, frozen, module = "krypto_py.hpke", name = "Aead")]
 #[derive(Clone, Copy, PartialEq)]
@@ -813,9 +822,26 @@ enum Aead {
     Aes256Gcm,
 }
 
+impl From<Aead> for krypto::hpke::Aead {
+    fn from(a: Aead) -> Self {
+        match a {
+            Aead::Aes256Gcm => krypto::hpke::Aead::Aes256Gcm,
+        }
+    }
+}
+
 #[pyfunction]
 fn hpke_kem_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
     let (s, p) = krypto::hpke::hpke_kem_keypair().map_err(err)?;
+    Ok(keypair(py, (s, p)))
+}
+
+#[pyfunction]
+fn hpke_kem_keypair_with<'py>(
+    py: Python<'py>,
+    kem: &Kem,
+) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
+    let (s, p) = krypto::hpke::hpke_kem_keypair_with((*kem).into()).map_err(err)?;
     Ok(keypair(py, (s, p)))
 }
 
@@ -830,11 +856,67 @@ fn hpke_seal(
 }
 
 #[pyfunction]
-fn hpke_open(secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> PyResult<SecretBuf> {
-    secret.with(|s| {
+fn hpke_open(
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> PyResult<SecretBuf> {
+    recipient_secret.with(|s| {
         krypto::hpke::hpke_open(s, info, aad, envelope)
             .map(SecretBuf::wrap)
             .map_err(err)
+    })
+}
+
+#[pyfunction]
+fn hpke_seal_with(
+    kem: &Kem,
+    aead: &Aead,
+    recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    plaintext: &SecretBuf,
+) -> PyResult<Vec<u8>> {
+    plaintext.with(|pt| {
+        krypto::hpke::hpke_seal_with(
+            (*kem).into(),
+            (*aead).into(),
+            recipient_public,
+            info,
+            aad,
+            pt,
+        )
+        .map_err(err)
+    })
+}
+
+#[pyfunction]
+fn hpke_open_with(
+    kem: &Kem,
+    aead: &Aead,
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> PyResult<SecretBuf> {
+    recipient_secret.with(|s| {
+        krypto::hpke::hpke_open_with((*kem).into(), (*aead).into(), s, info, aad, envelope)
+            .map(SecretBuf::wrap)
+            .map_err(err)
+    })
+}
+
+#[pyfunction]
+fn hpke_upgrade(
+    old_recipient_secret: &SecretBuf,
+    new_recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    envelope: &[u8],
+) -> PyResult<Vec<u8>> {
+    old_recipient_secret.with(|s| {
+        krypto::hpke::hpke_upgrade(s, new_recipient_public, info, aad, envelope).map_err(err)
     })
 }
 
@@ -1017,7 +1099,11 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add_class::<Aead>()?;
         s.add_function(wrap_pyfunction!(hpke_kem_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_seal, s)?)?;
-        s.add_function(wrap_pyfunction!(hpke_open, s)?)
+        s.add_function(wrap_pyfunction!(hpke_open, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_upgrade, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_kem_keypair_with, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_seal_with, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_open_with, s)?)
     })?;
     submodule(m, "hex", |s| {
         s.add_function(wrap_pyfunction!(hex_encode, s)?)?;

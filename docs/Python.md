@@ -327,12 +327,32 @@ Why the material is not a key: [Agreeing on a key with a peer](Usage.md#agreeing
 from krypto_py import exchange, hpke
 
 recipient_priv, recipient_pub = exchange.x25519_keypair()
-secret = krypto.SecretBuf.from_vec(b"secret")
+secret = krypto.SecretBuf.from_vec(bytearray(b"secret"))
 envelope = hpke.hpke_seal(recipient_pub, b"my-app/envelope/v1", b"aad", secret)
 pt = hpke.hpke_open(recipient_priv, b"my-app/envelope/v1", b"aad", envelope)
 ```
 
-Same contract as Rust: [Sealing a message to a public key](Usage.md#sealing-a-message-to-a-public-key-hpke).
+A new key pair is for X-Wing, the newest KEM; an upgrade seals an envelope again to such a key.
+Continuing the first example:
+
+```python
+new_priv, new_pub = hpke.hpke_kem_keypair()       # X-Wing
+upgraded = hpke.hpke_upgrade(recipient_priv, new_pub, b"my-app/envelope/v1", b"aad", envelope)
+pt = hpke.hpke_open(new_priv, b"my-app/envelope/v1", b"aad", upgraded)
+```
+
+To hold to one algorithm, name it; `hpke_open_with` raises `FormatError` for an envelope that
+names another. Again continuing the first example:
+
+```python
+info = b"my-app/envelope/v1"
+priv_key, pub_key = hpke.hpke_kem_keypair_with(hpke.Kem.XWing)
+envelope = hpke.hpke_seal_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, pub_key, info, b"aad", secret)
+pt = hpke.hpke_open_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, priv_key, info, b"aad", envelope)
+```
+
+Same contract as Rust, and why an upgrade needs a new key pair and protects only the copy kept from
+then on: [Sealing a message to a public key](Usage.md#sealing-a-message-to-a-public-key-hpke).
 
 ---
 
