@@ -40,6 +40,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Put a seal on something** | so it can be proven unchanged afterwards |
 | **Sign and verify** | Ed25519 and ECDSA P-256 — prove a message came from you |
 | **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes |
+| **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
 | **Tighten the process itself** | memory, privileges, open file descriptors — and finally the whole filesystem. Each step is one call |
 
@@ -88,6 +89,7 @@ their own variant. Here is what actually runs, with a reference for each:
 | Signatures | Ed25519 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
 | Signatures | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
 | Key agreement | X25519 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |
+| Envelope to a public key | HPKE base mode: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180) |
 | Randomness | the operating system's CSPRNG: the `getrandom` system call, or `/dev/urandom` where that call is unavailable or blocked | — |
 
 Why the three ciphers and the key forms were chosen, and how each algorithm is checked against its

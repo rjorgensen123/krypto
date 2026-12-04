@@ -115,6 +115,8 @@ are already in protected memory, up to 64 MiB, when their own limit is checked.
 | Associated data for a blob | at most 1024 bytes | The same as for a context; to bind something larger, bind its hash |
 | An amount of data: a plaintext, a message, data for a keyed hash, bytes to encode or decoded, the contents of a secret | at most 64 MiB | Large enough for any secret, message or record krypto is meant for, small enough that one call cannot take the machine's memory; larger data is hashed and the hash is used |
 | A blob | at most 64 MiB plus 86 bytes | The largest plaintext with its header and the longest tag, so every blob krypto seals opens |
+| An HPKE envelope | at most 64 MiB plus 66 bytes | The largest plaintext with the 50-byte header and the 16-byte tag, so every envelope krypto seals opens |
+| `info` and `aad` for HPKE | at most 1024 bytes each; `info` never empty | The same as for a context and for blob associated data |
 | A store file | at most 16 MiB, header included, read and written | A store holds small secrets; the limit keeps a bloated file from taking memory, and a write past it would make the file unreadable |
 | A name in a store | 1 to 512 bytes of printable ASCII | Names are listed back out and may end in a log, where a control character could shift lines; an empty name cannot be looked up |
 | Random bytes in one call | at most 1 MiB, or the limit the caller states for that call | A large request could otherwise end the process for want of memory |

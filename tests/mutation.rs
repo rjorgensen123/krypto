@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use krypto::{
-    base64, exchange, hex, password, sign, MasterKey, SecretBuf, SecretStore, SecretString,
+    base64, exchange, hex, hpke, password, sign, MasterKey, SecretBuf, SecretStore, SecretString,
 };
 
 /// The longest one call may take.
@@ -148,6 +148,10 @@ fn no_broken_input_makes_krypto_panic() {
     let ed25519 = vec![[unhex(ED25519_PUBLIC), unhex(ED25519_SIG)].concat()];
     let p256 = vec![[unhex(P256_PUBLIC), unhex(P256_SIG)].concat()];
     let bob = vec![unhex(X25519_BOB)];
+    // One valid envelope (to Alice's public key, so `alice` can open it) as the
+    // mutation target's starting input.
+    let alice_pub = unhex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+    let hpke_envelopes = vec![hpke::hpke_seal(&alice_pub, b"ctx", b"aad", b"sample").unwrap()];
     let master_bytes = vec![(0u8..32).collect()];
     // The rounds follow what a call costs in a debug build, about 2.5 s in all.
     // `password::verify` runs Argon2 (64 MiB or more) whenever its broken input
@@ -191,6 +195,9 @@ fn no_broken_input_makes_krypto_panic() {
         }),
         target("exchange::x25519_shared", 2000, bob, |b| {
             exchange::x25519_shared(&alice, b).is_ok()
+        }),
+        target("hpke::hpke_open", 400, hpke_envelopes, |b| {
+            hpke::hpke_open(&alice, b"ctx", b"aad", b).is_ok()
         }),
         target("MasterKey::from_bytes", 2000, master_bytes, |b| {
             SecretBuf::from_vec(b.to_vec())

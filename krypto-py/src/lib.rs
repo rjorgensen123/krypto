@@ -798,6 +798,25 @@ fn x25519_shared(secret: &SecretBuf, peer_public: &[u8]) -> PyResult<SecretBuf> 
     })
 }
 
+#[pyfunction]
+fn hpke_seal(
+    recipient_public: &[u8],
+    info: &[u8],
+    aad: &[u8],
+    plaintext: &[u8],
+) -> PyResult<Vec<u8>> {
+    krypto::hpke::hpke_seal(recipient_public, info, aad, plaintext).map_err(err)
+}
+
+#[pyfunction]
+fn hpke_open(secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> PyResult<SecretBuf> {
+    secret.with(|s| {
+        krypto::hpke::hpke_open(s, info, aad, envelope)
+            .map(SecretBuf::wrap)
+            .map_err(err)
+    })
+}
+
 // --------------------------------------------------------------------------- //
 // hex, base64
 // --------------------------------------------------------------------------- //
@@ -954,6 +973,28 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add_function(wrap_pyfunction!(x25519_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(x25519_public, s)?)?;
         s.add_function(wrap_pyfunction!(x25519_shared, s)?)
+    })?;
+    submodule(m, "hpke", |s| {
+        s.add("HPKE_KEM_ID", krypto::hpke::HPKE_KEM_ID)?;
+        s.add("HPKE_KDF_ID", krypto::hpke::HPKE_KDF_ID)?;
+        s.add(
+            "HPKE_AEAD_AES128GCM_ID",
+            krypto::hpke::HPKE_AEAD_AES128GCM_ID,
+        )?;
+        s.add(
+            "HPKE_AEAD_AES256GCM_ID",
+            krypto::hpke::HPKE_AEAD_AES256GCM_ID,
+        )?;
+        s.add("HPKE_ENC_LEN", krypto::hpke::HPKE_ENC_LEN)?;
+        s.add("HPKE_NONCE_LEN", krypto::hpke::HPKE_NONCE_LEN)?;
+        s.add("HPKE_TAG_LEN", krypto::hpke::HPKE_TAG_LEN)?;
+        s.add("HPKE_HEADER_LEN", krypto::hpke::HPKE_HEADER_LEN)?;
+        s.add(
+            "MAX_HPKE_ENVELOPE_BYTES",
+            krypto::hpke::MAX_HPKE_ENVELOPE_BYTES,
+        )?;
+        s.add_function(wrap_pyfunction!(hpke_seal, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_open, s)?)
     })?;
     submodule(m, "hex", |s| {
         s.add_function(wrap_pyfunction!(hex_encode, s)?)?;

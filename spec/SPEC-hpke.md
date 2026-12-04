@@ -30,7 +30,9 @@ of the crate's own:
 - **AEAD:** only the AEADs registered for HPKE in the IANA registry: AES-128-GCM, AES-256-GCM and
   ChaCha20Poly1305. AEGIS-256 and XChaCha20-Poly1305 are not registered for HPKE and are not
   offered here, even though they are the crate's at-rest menu (SPEC-blob) — a
-  standard-following HPKE cannot use them. Default: AES-256-GCM.
+  standard-following HPKE cannot use them. Default: AES-256-GCM. This first version accepts
+  AES-128-GCM (0x0001, so the RFC's own test vectors verify) and AES-256-GCM (0x0002) on open;
+  any other id, including 0x0003, fails hard.
 
 Whoever implements this chooses the internal shape; the suites above and the envelope below are
 fixed.
@@ -55,8 +57,10 @@ kem_id (2) | kdf_id (2) | aead_id (2) | enc | base_nonce | ciphertext || tag
 ## 3. Rules the implementation follows
 
 - Private keys and the shared secret cross the API only in the crate's locked secret types; the
-  shared secret and all derived keys go into protected memory, as key agreement does today
-  (SPEC-memory).
+  shared secret and the final traffic key are written straight into protected memory, as key
+  agreement does today (SPEC-memory). Intermediate PRKs (the KEM's `eae_prk` and the
+  schedule's `secret`) are zeroized on drop, and the stack below the operation is overwritten
+  afterwards, success or failure (SPEC-memory §6).
 - The X25519 all-zero (non-contributory) result is refused with an authentication error
   (RFC 9180 §7.1.4), as key agreement already does.
 - Open failure is an authentication error; a malformed envelope — cut short, unknown version or

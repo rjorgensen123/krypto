@@ -12,7 +12,15 @@ The specification adds the post-quantum migration path: an envelope sealed to a 
 public key in HPKE base mode, assembled from the crate's own primitives. The envelope format is
 fixed; the KEM is an IANA registry entry (DHKEM(X25519, HKDF-SHA256) first; ML-KEM and the X-Wing
 hybrid beside it later); the AEAD is one of the IANA-registered HPKE AEADs, default AES-256-GCM.
-No code yet.
+
+### Added — `hpke` module: HPKE (RFC 9180) base mode, one-shot *(2026-12-04)*
+
+`hpke::hpke_seal` seals a message to a recipient's X25519 public key and `hpke::hpke_open` opens
+the envelope with the recipient's private key, per `spec/SPEC-hpke.md`. The envelope is
+self-describing: `kem_id | kdf_id | aead_id | enc | base_nonce | ciphertext || tag`.
+`hpke_seal` writes AES-256-GCM; `hpke_open` also accepts AES-128-GCM, so the RFC 9180 test
+vectors verify. Tested against RFC 9180 Appendix A.1.1 (private keys as corrected by erratum
+7121). The same functions are in the Python binding as `krypto_py.hpke`.
 
 ### Changed — `spec/THREAT-MODEL.md` v0.2: the quantum adversary *(2026-12-04)*
 

@@ -528,6 +528,25 @@ point that would force a predictable secret is rejected with `Auth`. Key agreeme
 no one: check the peer's public key by your own means, and bind both public keys into the
 derivation, in the context or the salt.
 
+## Sealing a message to a public key (HPKE)
+
+```rust
+use krypto::exchange;
+use krypto::hpke;
+
+let (recipient_priv, recipient_pub) = exchange::x25519_keypair()?;
+let envelope = hpke::hpke_seal(&recipient_pub, b"my-app/envelope/v1", b"aad", b"secret")?;
+// ... send the envelope ...
+let pt = hpke::hpke_open(&recipient_priv, b"my-app/envelope/v1", b"aad", &envelope)?;
+```
+
+HPKE base mode as a one-shot operation (RFC 9180): the envelope is self-describing
+(`kem_id | kdf_id | aead_id | enc | base_nonce | ciphertext || tag`), verified against the RFC's
+test vectors. `info` binds the envelope to its purpose and is never empty; `aad` is the AEAD's
+associated data. Base mode authenticates no one — check the recipient's public key by your own
+means. See [SPEC-hpke](../spec/SPEC-hpke.md) for the format and the rules, and the post-quantum
+path (new `kem_id`s beside DHKEM(X25519), without a format change).
+
 *In Python: [Agreeing on a key with a peer](Python.md#agreeing-on-a-key-with-a-peer-x25519).*
 
 ## The small utilities

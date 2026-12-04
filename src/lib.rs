@@ -35,6 +35,7 @@ pub mod error;
 pub mod exchange;
 pub mod harden;
 pub mod hex;
+pub mod hpke;
 pub mod password;
 pub mod sign;
 

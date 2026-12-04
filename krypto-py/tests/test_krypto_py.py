@@ -18,7 +18,7 @@ from importlib.metadata import version
 import pytest
 
 import krypto_py as k
-from krypto_py import base64, exchange, hex, password, sign
+from krypto_py import base64, exchange, hex, hpke, password, sign
 
 ALGS = {"aegis256": k.Alg.Aegis256, "xchacha20": k.Alg.XChaCha20Poly1305, "aes256gcm": k.Alg.Aes256Gcm}
 
@@ -405,6 +405,17 @@ def test_sign_and_exchange():
     b, pb = exchange.x25519_keypair()
     assert exchange.x25519_public(a) == pa
     assert plain(exchange.x25519_shared(a, pb)) == plain(exchange.x25519_shared(b, pa))
+
+
+def test_hpke_seal_open():
+    secret, public = exchange.x25519_keypair()
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", b"secret message")
+    assert envelope[:2] == hpke.HPKE_KEM_ID.to_bytes(2, "big")
+    assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"secret message"
+    with pytest.raises(k.AuthError):
+        hpke.hpke_open(secret, b"test/hpke", b"other", envelope)
+    with pytest.raises(k.FormatError):
+        hpke.hpke_open(secret, b"test/hpke", b"aad", envelope[:10])
 
 
 def test_ed25519_verify_and_verify_relaxed():

@@ -318,6 +318,18 @@ key = master.derive(b"my-app/envelope/v1", salt)   # always derive before use
 
 Why the material is not a key: [Agreeing on a key with a peer](Usage.md#agreeing-on-a-key-with-a-peer-x25519).
 
+## Sealing a message to a public key (HPKE)
+
+```python
+from krypto_py import exchange, hpke
+
+recipient_priv, recipient_pub = exchange.x25519_keypair()
+envelope = hpke.hpke_seal(recipient_pub, b"my-app/envelope/v1", b"aad", b"secret")
+pt = hpke.hpke_open(recipient_priv, b"my-app/envelope/v1", b"aad", envelope)
+```
+
+Same contract as Rust: [Sealing a message to a public key](Usage.md#sealing-a-message-to-a-public-key-hpke).
+
 ---
 
 ## The small utilities
