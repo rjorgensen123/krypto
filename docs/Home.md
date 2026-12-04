@@ -89,7 +89,7 @@ their own variant. Here is what actually runs, with a reference for each:
 | Signatures | Ed25519 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
 | Signatures | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
 | Key agreement | X25519 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |
-| Envelope to a public key | HPKE base mode: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180) |
+| Envelope to a public key | HPKE base mode: X-Wing (MLKEM768-X25519, the default) or DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180) · X-Wing: [X-Wing draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/) |
 | Randomness | the operating system's CSPRNG: the `getrandom` system call, or `/dev/urandom` where that call is unavailable or blocked | — |
 
 Why the three ciphers and the key forms were chosen, and how each algorithm is checked against its

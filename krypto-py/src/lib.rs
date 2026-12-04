@@ -798,6 +798,21 @@ fn x25519_shared(secret: &SecretBuf, peer_public: &[u8]) -> PyResult<SecretBuf> 
     })
 }
 
+/// `krypto::hpke::Kem`.
+#[pyclass(eq, eq_int, frozen, module = "krypto_py.hpke", name = "Kem")]
+#[derive(Clone, Copy, PartialEq)]
+enum Kem {
+    XWing,
+    X25519,
+}
+
+/// `krypto::hpke::Aead`.
+#[pyclass(eq, eq_int, frozen, module = "krypto_py.hpke", name = "Aead")]
+#[derive(Clone, Copy, PartialEq)]
+enum Aead {
+    Aes256Gcm,
+}
+
 #[pyfunction]
 fn hpke_kem_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
     let (s, p) = krypto::hpke::hpke_kem_keypair().map_err(err)?;
@@ -809,9 +824,9 @@ fn hpke_seal(
     recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
-    plaintext: &[u8],
+    plaintext: &SecretBuf,
 ) -> PyResult<Vec<u8>> {
-    krypto::hpke::hpke_seal(recipient_public, info, aad, plaintext).map_err(err)
+    plaintext.with(|pt| krypto::hpke::hpke_seal(recipient_public, info, aad, pt).map_err(err))
 }
 
 #[pyfunction]
@@ -985,10 +1000,6 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add("HPKE_KEM_XWING_ID", krypto::hpke::HPKE_KEM_XWING_ID)?;
         s.add("HPKE_KDF_ID", krypto::hpke::HPKE_KDF_ID)?;
         s.add(
-            "HPKE_AEAD_AES128GCM_ID",
-            krypto::hpke::HPKE_AEAD_AES128GCM_ID,
-        )?;
-        s.add(
             "HPKE_AEAD_AES256GCM_ID",
             krypto::hpke::HPKE_AEAD_AES256GCM_ID,
         )?;
@@ -996,13 +1007,14 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add("HPKE_XWING_ENC_LEN", krypto::hpke::HPKE_XWING_ENC_LEN)?;
         s.add("HPKE_XWING_PUBLIC_LEN", krypto::hpke::HPKE_XWING_PUBLIC_LEN)?;
         s.add("HPKE_XWING_SECRET_LEN", krypto::hpke::HPKE_XWING_SECRET_LEN)?;
-        s.add("HPKE_NONCE_LEN", krypto::hpke::HPKE_NONCE_LEN)?;
         s.add("HPKE_TAG_LEN", krypto::hpke::HPKE_TAG_LEN)?;
         s.add("HPKE_HEADER_LEN", krypto::hpke::HPKE_HEADER_LEN)?;
         s.add(
             "MAX_HPKE_ENVELOPE_BYTES",
             krypto::hpke::MAX_HPKE_ENVELOPE_BYTES,
         )?;
+        s.add_class::<Kem>()?;
+        s.add_class::<Aead>()?;
         s.add_function(wrap_pyfunction!(hpke_kem_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_seal, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_open, s)?)

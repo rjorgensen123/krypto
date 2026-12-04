@@ -2,69 +2,77 @@
 //! HPKE (RFC 9180) in base mode, as a one-shot operation: [`hpke_seal`] to a
 //! recipient's public key, [`hpke_open`] with the recipient's private key.
 //!
-//! The envelope is self-describing and standard-shaped:
+//! The envelope (`spec/SPEC-hpke.md` §2):
 //!
 //! ```text
-//! kem_id (2) | kdf_id (2) | aead_id (2) | enc | base_nonce | ciphertext || tag
+//! magic "FAFH" (4) | version (1) | kem_id (2) | kdf_id (2) | aead_id (2) | enc
+//!   | ciphertext || tag
 //! ```
 //!
-//! Behind the ids come the RFC 9180 one-shot fields (`enc`, `ciphertext || tag`)
-//! with the derived sequence-0 `base_nonce` carried explicitly, per
-//! `spec/SPEC-hpke.md` §2. The length of `enc` follows the KEM named by `kem_id`.
-//! The algorithm ids are part of the HPKE `suite_id` and are bound into the key
-//! schedule, so an envelope never opens under different ids than it was sealed
-//! with.
+//! The 11 bytes in front of `enc` are the header: krypto's magic, the layout
+//! version 1, and the IANA HPKE codepoints of the suite, big-endian. `enc` and
+//! `ciphertext || tag` are RFC 9180's single-shot output for that suite; the
+//! length of `enc` follows the KEM. The whole header goes first in the
+//! associated data given to the AEAD, before the caller's `aad`, and the three
+//! ids are part of the HPKE `suite_id` in the key schedule, so an envelope with
+//! any header byte changed does not open. No nonce is carried: both sides
+//! derive it in the key schedule, with sequence number 0. krypto reads the
+//! envelopes it makes; reading what other HPKE implementations write is not a
+//! goal.
 //!
-//! **Write with the newest, read what the data says.** [`hpke_seal`] writes the
-//! KEM the recipient's public key is for — X-Wing (MLKEM768-X25519, post-quantum
-//! hybrid) for a 1216-byte key, DHKEM(X25519) for a 32-byte key — and
-//! [`hpke_open`] takes the KEM from the envelope's `kem_id`, so an envelope
-//! sealed under an older generation opens as-is. An id the reader does not know
-//! is a hard failure, never a guess.
+//! [`Kem`] and [`Aead`] are the lists of the algorithms a header can name, and
+//! HKDF-SHA256 is the only KDF. [`hpke_kem_keypair`] makes a key pair for the
+//! default KEM, X-Wing (MLKEM768-X25519, post-quantum hybrid); [`hpke_seal`]
+//! writes the KEM the recipient's public key is for, told by its length, with
+//! AES-256-GCM; [`hpke_open`] takes the algorithms from the header. A magic, a
+//! version or an id krypto does not know is a hard failure, never a guess.
 //!
-//! Base mode authenticates no one (RFC 9180 §9.1): whoever holds the recipient's
-//! public key can seal; the caller authenticates the peer's public key by its
-//! own means.
+//! Base mode authenticates no one (RFC 9180 §9.1): whoever holds the
+//! recipient's public key can seal; the caller authenticates the peer's public
+//! key by its own means.
 //!
-//! Private keys and the shared secret cross the API only as [`SecretBuf`]; the
-//! opened plaintext comes back as a [`SecretBuf`]. Open failure is
-//! [`Error::Auth`]; a malformed envelope — cut short, unknown algorithm id,
-//! over the limit — is [`Error::Format`]. No input makes the library panic.
+//! Private keys and the plaintext cross the API only as [`SecretBuf`]; the
+//! shared secret and the traffic key are held in locked memory. Open failure is
+//! [`Error::Auth`], and so is a body shorter than the tag; a malformed envelope
+//! — not starting with `FAFH`, cut short of its header or its `enc`, an unknown
+//! version or algorithm id, over the limit — is [`Error::Format`]. No input
+//! makes the library panic.
 
-use aes_gcm::aead::{Aead, KeyInit, Nonce, Payload};
-use aes_gcm::{Aes128Gcm, Aes256Gcm};
+use aes_gcm::aead::{Aead as _, KeyInit, Nonce, Payload};
+use aes_gcm::Aes256Gcm;
 use hkdf::Hkdf;
 use sha2::Sha256;
 use x_wing::kem::common::array::Array;
 use x_wing::kem::consts::U64;
 use x_wing::kem::{Decapsulator, KeyExport, TryDecapsulate, TryKeyInit};
 use x_wing::{DecapsulationKeyRejectNonContrib, EncapsulationKey};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::aead::MAX_AAD_BYTES;
 use crate::error::Error;
 use crate::exchange::{x25519_keypair, x25519_public, x25519_shared, X25519_KEY_LEN};
 use crate::kdf::MAX_DERIVE_INPUT_BYTES;
 use crate::secret::SecretBuf;
-use crate::util::{check_data_len, ct_eq, fill_random, MAX_DATA_BYTES};
+use crate::util::{check_data_len, fill_random, MAX_DATA_BYTES};
 
-/// KEM: DHKEM(X25519, HKDF-SHA256) — IANA HPKE codepoint 0x0020. Read always;
-/// written when the recipient's public key is a 32-byte X25519 key.
+/// The first four bytes of every envelope: it is krypto's HPKE envelope.
+const MAGIC: &[u8; 4] = b"FAFH";
+/// The layout version of the envelope.
+const FORMAT_VER: u8 = 1;
+
+/// KEM: DHKEM(X25519, HKDF-SHA256) — IANA HPKE codepoint 0x0020, the `kem_id`
+/// of [`Kem::X25519`].
 pub const HPKE_KEM_ID: u16 = 0x0020;
-/// KEM: X-Wing (MLKEM768-X25519) — IANA HPKE codepoint 0x647A, post-quantum
-/// hybrid. Written when the recipient's public key is a 1216-byte X-Wing key
-/// (from [`hpke_kem_keypair`]); read always.
+/// KEM: X-Wing (MLKEM768-X25519), post-quantum hybrid — IANA HPKE codepoint
+/// 0x647A, the `kem_id` of [`Kem::XWing`].
 pub const HPKE_KEM_XWING_ID: u16 = 0x647A;
-/// KDF: HKDF-SHA256 — IANA HPKE codepoint 0x0001.
+/// KDF: HKDF-SHA256 — IANA HPKE codepoint 0x0001, the only KDF.
 pub const HPKE_KDF_ID: u16 = 0x0001;
-/// AEAD: AES-128-GCM — IANA HPKE codepoint 0x0001. Accepted on open, so the
-/// RFC 9180 test vectors (which use it) verify against this implementation.
-pub const HPKE_AEAD_AES128GCM_ID: u16 = 0x0001;
-/// AEAD: AES-256-GCM — IANA HPKE codepoint 0x0002. The one [`hpke_seal`] writes.
+/// AEAD: AES-256-GCM — IANA HPKE codepoint 0x0002, the `aead_id` of
+/// [`Aead::Aes256Gcm`].
 pub const HPKE_AEAD_AES256GCM_ID: u16 = 0x0002;
 
-/// Length of the encapsulated key `enc` for the X25519 KEM (an X25519 public
-/// key).
+/// Length of `enc` for the X25519 KEM (an X25519 public key).
 pub const HPKE_ENC_LEN: usize = X25519_KEY_LEN;
 /// Length of `enc` for the X-Wing KEM (an ML-KEM-768 ciphertext plus an X25519
 /// public key).
@@ -74,39 +82,297 @@ pub const HPKE_XWING_ENC_LEN: usize = 1120;
 pub const HPKE_XWING_PUBLIC_LEN: usize = 1216;
 /// Length of an X-Wing private key.
 pub const HPKE_XWING_SECRET_LEN: usize = 32;
-/// Length of the `base_nonce` field (AES-GCM).
-pub const HPKE_NONCE_LEN: usize = 12;
 /// Length of the AEAD tag.
 pub const HPKE_TAG_LEN: usize = 16;
-/// Header length for the X25519 KEM: `kem_id | kdf_id | aead_id | enc |
-/// base_nonce`. For X-Wing, `enc` is [`HPKE_XWING_ENC_LEN`] and the header is
-/// longer.
-pub const HPKE_HEADER_LEN: usize = 6 + HPKE_ENC_LEN + HPKE_NONCE_LEN;
-/// The largest envelope [`hpke_open`] takes: the envelope of a plaintext of
-/// [`MAX_DATA_BYTES`] under the largest KEM, with header and tag, so an envelope
+/// Length of the header in front of `enc`: the magic (4 bytes), the version
+/// (1), and `kem_id`, `kdf_id` and `aead_id` (2 each).
+pub const HPKE_HEADER_LEN: usize = 11;
+/// The largest envelope [`hpke_open`] takes: a plaintext of [`MAX_DATA_BYTES`]
+/// with the header, the longest `enc` (X-Wing's) and the tag, so an envelope
 /// [`hpke_seal`] makes always opens.
 pub const MAX_HPKE_ENVELOPE_BYTES: usize =
-    MAX_DATA_BYTES + 6 + HPKE_XWING_ENC_LEN + HPKE_NONCE_LEN + HPKE_TAG_LEN;
+    MAX_DATA_BYTES + HPKE_HEADER_LEN + HPKE_XWING_ENC_LEN + HPKE_TAG_LEN;
 
-/// The `enc` length of the KEM a `kem_id` names, or `None` if unknown.
-fn kem_enc_len(kem_id: u16) -> Option<usize> {
-    match kem_id {
-        HPKE_KEM_ID => Some(HPKE_ENC_LEN),
-        HPKE_KEM_XWING_ID => Some(HPKE_XWING_ENC_LEN),
-        _ => None,
+/// How an entry of a list is offered (`spec/SPEC-krypto.md`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Standing {
+    /// The default: written when the caller names nothing.
+    Default,
+    /// Offered by name: written, but never chosen as the default.
+    ByName,
+    /// Read only: still opened, never written.
+    // No entry is read only yet; the standing is there for the day one is retired.
+    #[allow(dead_code)]
+    ReadOnly,
+}
+
+/// Refuses an entry that is read only, for a new key pair and for a seal.
+fn check_written(standing: Standing, name: &str) -> Result<(), Error> {
+    match standing {
+        Standing::Default | Standing::ByName => Ok(()),
+        Standing::ReadOnly => Err(Error::Format(format!(
+            "{name} is no longer written; what was sealed with it still opens"
+        ))),
     }
 }
 
-/// New keypair for the newest KEM: X-Wing (MLKEM768-X25519). Returns the private
-/// key (32 bytes, as a [`SecretBuf`]) and the public key (1216 bytes). Seal to
-/// the public key with [`hpke_seal`]; the envelope's `kem_id` will be
-/// [`HPKE_KEM_XWING_ID`].
+/// The entry of `entries` whose standing is `Default`.
+fn default_entry<T: Copy>(
+    entries: &[T],
+    standing: fn(T) -> Standing,
+    list: &str,
+) -> Result<T, Error> {
+    entries
+        .iter()
+        .copied()
+        .find(|e| standing(*e) == Standing::Default)
+        .ok_or_else(|| Error::Hardening(format!("the {list} list has no default entry")))
+}
+
+/// The KEMs an envelope can name, one entry per IANA HPKE codepoint (the value
+/// is stored as `kem_id` in the header). The length of a public key says which
+/// KEM it is for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
+pub enum Kem {
+    /// X-Wing (MLKEM768-X25519), post-quantum hybrid — `kem_id` 0x647A. The
+    /// default: [`hpke_kem_keypair`] makes its key pairs, and a 1216-byte
+    /// public key is sealed to with it.
+    XWing,
+    /// DHKEM(X25519, HKDF-SHA256) — `kem_id` 0x0020. Offered by name: a 32-byte
+    /// X25519 public key, as [`crate::exchange::x25519_keypair`] makes, is
+    /// sealed to with it.
+    X25519,
+}
+
+impl Kem {
+    /// Every entry of the list.
+    const ALL: [Kem; 2] = [Kem::XWing, Kem::X25519];
+
+    fn id(self) -> u16 {
+        match self {
+            Kem::XWing => HPKE_KEM_XWING_ID,
+            Kem::X25519 => HPKE_KEM_ID,
+        }
+    }
+    fn from_id(id: u16) -> Option<Kem> {
+        Kem::ALL.into_iter().find(|kem| kem.id() == id)
+    }
+    /// The name the messages use.
+    fn name(self) -> &'static str {
+        match self {
+            Kem::XWing => "X-Wing",
+            Kem::X25519 => "X25519",
+        }
+    }
+    /// Length of `enc`.
+    fn enc_len(self) -> usize {
+        match self {
+            Kem::XWing => HPKE_XWING_ENC_LEN,
+            Kem::X25519 => HPKE_ENC_LEN,
+        }
+    }
+    /// Length of a public key.
+    fn public_len(self) -> usize {
+        match self {
+            Kem::XWing => HPKE_XWING_PUBLIC_LEN,
+            Kem::X25519 => X25519_KEY_LEN,
+        }
+    }
+    /// Length of a private key.
+    fn secret_len(self) -> usize {
+        match self {
+            Kem::XWing => HPKE_XWING_SECRET_LEN,
+            Kem::X25519 => X25519_KEY_LEN,
+        }
+    }
+    fn standing(self) -> Standing {
+        match self {
+            Kem::XWing => Standing::Default,
+            Kem::X25519 => Standing::ByName,
+        }
+    }
+    /// The KEM a recipient public key is for, told by its length.
+    fn for_public_key(public: &[u8]) -> Result<Kem, Error> {
+        Kem::ALL
+            .into_iter()
+            .find(|kem| kem.public_len() == public.len())
+            .ok_or_else(|| {
+                let lengths: Vec<String> = Kem::ALL
+                    .iter()
+                    .map(|kem| format!("{} ({})", kem.public_len(), kem.name()))
+                    .collect();
+                Error::Format(format!(
+                    "a recipient public key must be {} bytes, got {}",
+                    lengths.join(" or "),
+                    public.len()
+                ))
+            })
+    }
+}
+
+/// The KDFs an envelope can name (the value is stored as `kdf_id` in the
+/// header).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kdf {
+    /// HKDF-SHA256 — `kdf_id` 0x0001, the default.
+    HkdfSha256,
+}
+
+impl Kdf {
+    /// Every entry of the list.
+    const ALL: [Kdf; 1] = [Kdf::HkdfSha256];
+
+    fn id(self) -> u16 {
+        match self {
+            Kdf::HkdfSha256 => HPKE_KDF_ID,
+        }
+    }
+    fn from_id(id: u16) -> Option<Kdf> {
+        Kdf::ALL.into_iter().find(|kdf| kdf.id() == id)
+    }
+    /// The name the messages use.
+    fn name(self) -> &'static str {
+        match self {
+            Kdf::HkdfSha256 => "HKDF-SHA256",
+        }
+    }
+    fn standing(self) -> Standing {
+        match self {
+            Kdf::HkdfSha256 => Standing::Default,
+        }
+    }
+}
+
+/// The AEADs an envelope can name, one entry per IANA HPKE codepoint (the value
+/// is stored as `aead_id` in the header).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[non_exhaustive]
+pub enum Aead {
+    /// AES-256-GCM — `aead_id` 0x0002. The default: every envelope is sealed
+    /// with it.
+    Aes256Gcm,
+}
+
+impl Aead {
+    /// Every entry of the list.
+    const ALL: [Aead; 1] = [Aead::Aes256Gcm];
+
+    fn id(self) -> u16 {
+        match self {
+            Aead::Aes256Gcm => HPKE_AEAD_AES256GCM_ID,
+        }
+    }
+    fn from_id(id: u16) -> Option<Aead> {
+        Aead::ALL.into_iter().find(|aead| aead.id() == id)
+    }
+    /// The name the messages use.
+    fn name(self) -> &'static str {
+        match self {
+            Aead::Aes256Gcm => "AES-256-GCM",
+        }
+    }
+    /// Length of the key (`Nk`).
+    fn key_len(self) -> usize {
+        match self {
+            Aead::Aes256Gcm => 32,
+        }
+    }
+    /// Length of the nonce (`Nn`).
+    fn nonce_len(self) -> usize {
+        match self {
+            Aead::Aes256Gcm => 12,
+        }
+    }
+    /// Length of the tag (`Nt`).
+    fn tag_len(self) -> usize {
+        match self {
+            Aead::Aes256Gcm => HPKE_TAG_LEN,
+        }
+    }
+    fn standing(self) -> Standing {
+        match self {
+            Aead::Aes256Gcm => Standing::Default,
+        }
+    }
+}
+
+/// The three algorithms of one envelope, as its header names them.
+#[derive(Clone, Copy, Debug)]
+struct Suite {
+    kem: Kem,
+    kdf: Kdf,
+    aead: Aead,
+}
+
+impl Suite {
+    /// The header of an envelope with this suite.
+    fn header(self) -> [u8; HPKE_HEADER_LEN] {
+        let mut h = [0u8; HPKE_HEADER_LEN];
+        h[0..4].copy_from_slice(MAGIC);
+        h[4] = FORMAT_VER;
+        h[5..7].copy_from_slice(&self.kem.id().to_be_bytes());
+        h[7..9].copy_from_slice(&self.kdf.id().to_be_bytes());
+        h[9..11].copy_from_slice(&self.aead.id().to_be_bytes());
+        h
+    }
+    /// The HPKE `suite_id` of the key schedule: `"HPKE" || kem_id || kdf_id ||
+    /// aead_id` (RFC 9180 §5.1).
+    fn suite_id(self) -> [u8; 10] {
+        let mut s = [0u8; 10];
+        s[0..4].copy_from_slice(b"HPKE");
+        s[4..6].copy_from_slice(&self.kem.id().to_be_bytes());
+        s[6..8].copy_from_slice(&self.kdf.id().to_be_bytes());
+        s[8..10].copy_from_slice(&self.aead.id().to_be_bytes());
+        s
+    }
+}
+
+/// The associated data given to the AEAD: the header, then the caller's `aad`.
+/// The header has a fixed length, so the concatenation is unambiguous.
+fn associated_data(header: &[u8], aad: &[u8]) -> Vec<u8> {
+    let mut ad = Vec::with_capacity(header.len() + aad.len());
+    ad.extend_from_slice(header);
+    ad.extend_from_slice(aad);
+    ad
+}
+
+/// New key pair for the default KEM, X-Wing (MLKEM768-X25519). Returns the
+/// private key (32 bytes, as a [`SecretBuf`]) and the public key (1216 bytes).
+/// An envelope [`hpke_seal`] seals to the public key names [`Kem::XWing`].
 pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
-    // The randomness comes through krypto's own source, so a failure is
-    // `Hardening` and the closed-source discipline holds — the KEM crates' own
-    // system-RNG entry points panic on failure, which this crate never does.
-    let mut seed = Zeroizing::new([0u8; HPKE_XWING_SECRET_LEN]);
-    fill_random(&mut seed[..])?;
+    let kem = default_entry(&Kem::ALL, Kem::standing, "KEM")?;
+    check_written(kem.standing(), kem.name())?;
+    let res = new_keypair(kem);
+    // The frames below held the seed and the expanded key.
+    crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
+    res
+}
+
+/// A new key pair for `kem`. Kept out of line, so the caller's `scrub_stack`
+/// reaches this frame.
+#[inline(never)]
+fn new_keypair(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error> {
+    match kem {
+        Kem::XWing => {
+            // The randomness comes through krypto's own source, so a failure is
+            // `Hardening` — the KEM crates' own system-RNG entry points panic on
+            // failure, which this crate never does.
+            let mut seed = Zeroizing::new([0u8; HPKE_XWING_SECRET_LEN]);
+            fill_random(&mut seed[..])?;
+            xwing_keypair_from_seed(&seed)
+        }
+        Kem::X25519 => {
+            let (secret, public) = x25519_keypair()?;
+            Ok((secret, public.to_vec()))
+        }
+    }
+}
+
+/// The X-Wing key pair whose private key is `seed`.
+fn xwing_keypair_from_seed(
+    seed: &[u8; HPKE_XWING_SECRET_LEN],
+) -> Result<(SecretBuf, Vec<u8>), Error> {
     let dk = DecapsulationKeyRejectNonContrib::from(*seed);
     let public = dk.encapsulation_key().to_bytes().to_vec();
     let secret = SecretBuf::from_vec(dk.to_bytes().to_vec())?;
@@ -116,89 +382,65 @@ pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
 /// Seal `plaintext` to the recipient's public key — HPKE base mode, one-shot
 /// (RFC 9180 §5.1.1, `SealBase`). Returns the envelope.
 ///
-/// The KEM is chosen by the recipient public key's length: 32 bytes is X25519
-/// ([`HPKE_KEM_ID`]), 1216 bytes is X-Wing ([`HPKE_KEM_XWING_ID`], from
-/// [`hpke_kem_keypair`]); anything else is `Format`. `info` binds the envelope
-/// to its purpose in the key schedule; empty is refused with `Format`, as in
-/// `MasterKey::derive`, so two purposes can never silently share a key. `aad`
-/// is the AEAD's associated data. Limits: `info` at most
-/// [`MAX_DERIVE_INPUT_BYTES`], `aad` at most [`MAX_AAD_BYTES`], plaintext at most
-/// [`MAX_DATA_BYTES`] — all `Format`, checked before any crypto runs.
+/// The KEM is the one the recipient public key is for, told by its length: 1216
+/// bytes is X-Wing ([`Kem::XWing`], from [`hpke_kem_keypair`]), 32 bytes is
+/// X25519 ([`Kem::X25519`]); anything else is `Format`. The AEAD is AES-256-GCM.
+/// `info` binds the envelope to its purpose in the key schedule; empty is
+/// refused with `Format`, as in `MasterKey::derive`, so two purposes can never
+/// silently share a key. `aad` is the caller's associated data; the AEAD
+/// authenticates the envelope's header and then `aad`. Limits: `info` at most
+/// [`MAX_DERIVE_INPUT_BYTES`], `aad` at most [`MAX_AAD_BYTES`], plaintext at
+/// most [`MAX_DATA_BYTES`] — all `Format`, checked before any crypto runs, in
+/// that order and before the public key's length. A non-contributory X25519
+/// public key is `Auth`.
 pub fn hpke_seal(
     recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
-    plaintext: &[u8],
+    plaintext: &SecretBuf,
 ) -> Result<Vec<u8>, Error> {
     check_info(info)?;
     check_aad(aad)?;
     check_data_len("plaintext", plaintext.len())?;
-    let kem_id = match recipient_public.len() {
-        X25519_KEY_LEN => HPKE_KEM_ID,
-        HPKE_XWING_PUBLIC_LEN => HPKE_KEM_XWING_ID,
-        n => {
-            return Err(Error::Format(format!(
-                "a recipient public key must be {X25519_KEY_LEN} (X25519) or \
-                 {HPKE_XWING_PUBLIC_LEN} (X-Wing) bytes, got {n}"
-            )))
-        }
+    let suite = Suite {
+        kem: Kem::for_public_key(recipient_public)?,
+        kdf: default_entry(&Kdf::ALL, Kdf::standing, "KDF")?,
+        aead: default_entry(&Aead::ALL, Aead::standing, "AEAD")?,
     };
+    check_written(suite.kem.standing(), suite.kem.name())?;
+    check_written(suite.kdf.standing(), suite.kdf.name())?;
+    check_written(suite.aead.standing(), suite.aead.name())?;
 
-    // The crypto runs in one block so the stack overwrite below covers every
-    // exit after it, failures included — the shape of `seal` in aead.rs
-    // (SPEC-memory §6: overwritten after sealing, not only on success).
-    let res = (|kem_id: u16, recipient_public: &[u8]| {
-        let (enc, shared): (Vec<u8>, SecretBuf) = match kem_id {
-            HPKE_KEM_ID => {
-                let (eph_secret, enc) = x25519_keypair()?;
-                let dh = x25519_shared(&eph_secret, recipient_public)?;
-                let shared = dhkem_shared_secret(&dh, &enc, recipient_public)?;
-                (enc.to_vec(), shared)
-            }
-            HPKE_KEM_XWING_ID => {
-                let ek = EncapsulationKey::new_from_slice(recipient_public)
-                    .map_err(|_| Error::Format("malformed X-Wing public key".into()))?;
-                // Deterministic entry point with randomness drawn through
-                // krypto's own source: the system-RNG `encapsulate()` panics
-                // on RNG failure; here a failure is `Hardening` like
-                // everywhere else in the crate.
-                let mut rand = Zeroizing::new([0u8; x_wing::ENCAPSULATION_RANDOMNESS_SIZE]);
-                fill_random(&mut rand[..])?;
-                let (ct, ss) = ek.encapsulate_deterministic(&Array::<u8, U64>::from(*rand));
-                let shared = SecretBuf::from_vec(ss.to_vec())?;
-                (ct.to_vec(), shared)
-            }
-            _ => return Err(Error::Format(format!("unknown KEM id {kem_id:#06x}"))),
-        };
-        let (key, base_nonce) = key_schedule(&shared, kem_id, info, HPKE_AEAD_AES256GCM_ID)?;
-        let ct = aead_seal(HPKE_AEAD_AES256GCM_ID, &key, &base_nonce, plaintext, aad)?;
-        Ok::<(u16, Vec<u8>, [u8; HPKE_NONCE_LEN], Vec<u8>), Error>((kem_id, enc, base_nonce, ct))
-    })(kem_id, recipient_public);
-    // The frames below held the DH/KEM randomness, the shared secret, the
-    // schedule secret and the AEAD key copies.
+    let header = suite.header();
+    let ad = associated_data(&header, aad);
+    let res = seal_parts(suite, recipient_public, info, &ad, plaintext);
+    // The frames below held the KEM randomness, the shared secret, the
+    // schedule secret and the AEAD key copies (SPEC-memory §6: overwritten
+    // after sealing, not only on success).
     crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
-    let (kem_id, enc, base_nonce, ct) = res?;
+    let (enc, ct) = res?;
 
-    let mut envelope = Vec::with_capacity(6 + enc.len() + HPKE_NONCE_LEN + ct.len());
-    envelope.extend_from_slice(&kem_id.to_be_bytes());
-    envelope.extend_from_slice(&HPKE_KDF_ID.to_be_bytes());
-    envelope.extend_from_slice(&HPKE_AEAD_AES256GCM_ID.to_be_bytes());
+    let mut envelope = Vec::with_capacity(HPKE_HEADER_LEN + enc.len() + ct.len());
+    envelope.extend_from_slice(&header);
     envelope.extend_from_slice(&enc);
-    envelope.extend_from_slice(&base_nonce);
     envelope.extend_from_slice(&ct);
     Ok(envelope)
 }
 
-/// Open an envelope made by [`hpke_seal`] (or by any RFC 9180 base-mode sender
-/// with a supported suite) with the recipient's private key. The KEM is taken
-/// from the envelope's `kem_id`, so envelopes sealed under an older generation
-/// open as-is. Returns the plaintext.
+/// Open an envelope made by [`hpke_seal`] with the recipient's private key.
+/// The algorithms are taken from the envelope's header, so an envelope sealed
+/// with an older KEM opens as it is. Returns the plaintext.
 ///
-/// An envelope over [`MAX_HPKE_ENVELOPE_BYTES`] or too short to hold its ids or
-/// header is `Format`, checked first; unknown algorithm ids are `Format`; a
-/// body shorter than the tag, a nonce that does not match the key schedule, a
-/// non-contributory `enc`, or a tag that does not verify are `Auth`. `info` and
-/// `aad` must match the sealing values.
+/// The checks, in this order: an envelope over [`MAX_HPKE_ENVELOPE_BYTES`] is
+/// `Format`; shorter than 4 bytes or not starting with `FAFH`, `Format`; cut
+/// short of the 11-byte header, `Format`; a version other than 1, `Format`; a
+/// `kem_id`, `kdf_id` or `aead_id` not in its list, `Format`; `info` empty or
+/// over [`MAX_DERIVE_INPUT_BYTES`], or `aad` over [`MAX_AAD_BYTES`], `Format`;
+/// cut short of the `enc` of the named KEM, `Format`; a body after `enc`
+/// shorter than the tag, `Auth`. Then a private key of the wrong length for the
+/// named KEM is `Format`, and a wrong key, a non-contributory `enc`, a changed
+/// header, `enc` or body, or an `info` or `aad` other than at sealing is
+/// `Auth`.
 pub fn hpke_open(
     recipient_secret: &SecretBuf,
     info: &[u8],
@@ -211,82 +453,63 @@ pub fn hpke_open(
             envelope.len()
         )));
     }
-    if envelope.len() < 6 {
+    if envelope.len() < MAGIC.len() || &envelope[..MAGIC.len()] != MAGIC {
         return Err(Error::Format(
-            "envelope cut short of its algorithm ids".into(),
+            "not a krypto HPKE envelope: wrong magic (not FAFH)".into(),
         ));
     }
-    let kem_id = u16::from_be_bytes([envelope[0], envelope[1]]);
-    let kdf_id = u16::from_be_bytes([envelope[2], envelope[3]]);
-    let aead_id = u16::from_be_bytes([envelope[4], envelope[5]]);
-    let enc_len = kem_enc_len(kem_id).ok_or_else(|| {
-        Error::Format(format!(
-            "unknown KEM id in the envelope header: kem_id={kem_id:#06x}"
-        ))
-    })?;
-    if kdf_id != HPKE_KDF_ID {
+    if envelope.len() < HPKE_HEADER_LEN {
         return Err(Error::Format(format!(
-            "unknown KDF id in the envelope header: kdf_id={kdf_id:#06x}"
+            "envelope is {} bytes, cut short of its {HPKE_HEADER_LEN}-byte header",
+            envelope.len()
         )));
     }
-    if !matches!(aead_id, HPKE_AEAD_AES128GCM_ID | HPKE_AEAD_AES256GCM_ID) {
+    let (header, rest) = envelope.split_at(HPKE_HEADER_LEN);
+    if header[4] != FORMAT_VER {
         return Err(Error::Format(format!(
-            "unknown AEAD id in the envelope header: aead_id={aead_id:#06x}"
+            "unknown envelope version {}",
+            header[4]
         )));
     }
+    let kem_id = u16::from_be_bytes([header[5], header[6]]);
+    let kdf_id = u16::from_be_bytes([header[7], header[8]]);
+    let aead_id = u16::from_be_bytes([header[9], header[10]]);
+    let suite = Suite {
+        kem: Kem::from_id(kem_id).ok_or_else(|| {
+            Error::Format(format!(
+                "unknown KEM id in the envelope header: kem_id={kem_id:#06x}"
+            ))
+        })?,
+        kdf: Kdf::from_id(kdf_id).ok_or_else(|| {
+            Error::Format(format!(
+                "unknown KDF id in the envelope header: kdf_id={kdf_id:#06x}"
+            ))
+        })?,
+        aead: Aead::from_id(aead_id).ok_or_else(|| {
+            Error::Format(format!(
+                "unknown AEAD id in the envelope header: aead_id={aead_id:#06x}"
+            ))
+        })?,
+    };
     check_info(info)?;
     check_aad(aad)?;
-    let header_len = 6 + enc_len + HPKE_NONCE_LEN;
-    if envelope.len() < header_len {
+    let enc_len = suite.kem.enc_len();
+    if rest.len() < enc_len {
         return Err(Error::Format(format!(
-            "envelope cut short of its {header_len}-byte header"
+            "envelope is {} bytes, cut short of the {enc_len}-byte `enc` of kem_id={kem_id:#06x}",
+            envelope.len()
         )));
     }
-    let enc = &envelope[6..6 + enc_len];
-    let nonce = &envelope[6 + enc_len..header_len];
-    let body = &envelope[header_len..];
+    let (enc, body) = rest.split_at(enc_len);
     // A body cut short of the tag is a changed envelope: `Auth`, as for blobs.
-    if body.len() < HPKE_TAG_LEN {
+    if body.len() < suite.aead.tag_len() {
         return Err(Error::Auth);
     }
 
-    // As in `hpke_seal`: one block, scrubbed on every exit after the crypto
-    // starts, the shape of `open` in aead.rs (SPEC-memory §6).
-    let res = (|kem_id: u16, enc: &[u8], nonce: &[u8], body: &[u8]| {
-        let shared: SecretBuf = match kem_id {
-            HPKE_KEM_ID => {
-                let pk_r = x25519_public(recipient_secret)?;
-                let dh = x25519_shared(recipient_secret, enc)?;
-                dhkem_shared_secret(&dh, enc, &pk_r)?
-            }
-            HPKE_KEM_XWING_ID => {
-                let sk = recipient_secret.expose(|b| {
-                    <[u8; HPKE_XWING_SECRET_LEN]>::try_from(b).map_err(|_| {
-                        Error::Format(format!(
-                            "an X-Wing private key must be {HPKE_XWING_SECRET_LEN} bytes, got {}",
-                            b.len()
-                        ))
-                    })
-                })?;
-                let dk = DecapsulationKeyRejectNonContrib::from(sk);
-                let ct = x_wing::Ciphertext::try_from(enc)
-                    .map_err(|_| Error::Format("malformed X-Wing ciphertext".into()))?;
-                // Rejects a non-contributory X25519 component with `Auth`.
-                let ss = dk.try_decapsulate(&ct).map_err(|_| Error::Auth)?;
-                SecretBuf::from_vec(ss.to_vec())?
-            }
-            _ => return Err(Error::Format(format!("unknown KEM id {kem_id:#06x}"))),
-        };
-        let (key, base_nonce) = key_schedule(&shared, kem_id, info, aead_id)?;
-        // One-shot: sequence number 0, so the carried nonce must equal the
-        // derived base_nonce. A mismatch is a changed envelope.
-        if !ct_eq(nonce, &base_nonce) {
-            return Err(Error::Auth);
-        }
-        aead_open(aead_id, &key, &base_nonce, body, aad)
-    })(kem_id, enc, nonce, body);
-    // The frames below held the KEM secret, the shared secret, the schedule
-    // secret, the AEAD key and plaintext copies.
+    let ad = associated_data(header, aad);
+    let res = open_parts(suite, recipient_secret, info, &ad, enc, body);
+    // The frames below held the private key copies, the shared secret, the
+    // schedule secret, the AEAD key and plaintext copies.
     crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
     let pt = res?;
     SecretBuf::from_vec(pt)
@@ -319,22 +542,111 @@ fn check_aad(aad: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The HPKE `suite_id` for the HPKE-level schedule: `"HPKE" || kem_id || kdf_id
-/// || aead_id`.
-fn hpke_suite_id(kem_id: u16, aead_id: u16) -> [u8; 10] {
-    let mut s = [0u8; 10];
-    s[0..4].copy_from_slice(b"HPKE");
-    s[4..6].copy_from_slice(&kem_id.to_be_bytes());
-    s[6..8].copy_from_slice(&HPKE_KDF_ID.to_be_bytes());
-    s[8..10].copy_from_slice(&aead_id.to_be_bytes());
-    s
+/// The KEM step, the key schedule and the AEAD of a seal. `ad` is the whole
+/// associated data. Returns `enc` and `ciphertext || tag`. Kept out of line, so
+/// the caller's `scrub_stack` reaches this frame.
+#[inline(never)]
+fn seal_parts(
+    suite: Suite,
+    recipient_public: &[u8],
+    info: &[u8],
+    ad: &[u8],
+    plaintext: &SecretBuf,
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    let (enc, shared) = encapsulate(suite.kem, recipient_public)?;
+    let (key, base_nonce) = key_schedule(&shared, suite, info)?;
+    let ct = plaintext.expose(|pt| aead_seal(suite.aead, &key, &base_nonce, pt, ad))?;
+    Ok((enc, ct))
+}
+
+/// The KEM step, the key schedule and the AEAD of an open, the counterpart of
+/// `seal_parts`. Returns the plaintext. Kept out of line, as `seal_parts`.
+#[inline(never)]
+fn open_parts(
+    suite: Suite,
+    recipient_secret: &SecretBuf,
+    info: &[u8],
+    ad: &[u8],
+    enc: &[u8],
+    body: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let shared = decapsulate(suite.kem, recipient_secret, enc)?;
+    let (key, base_nonce) = key_schedule(&shared, suite, info)?;
+    aead_open(suite.aead, &key, &base_nonce, body, ad)
+}
+
+/// The KEM's `Encap` to `recipient_public`: returns `enc` and the shared
+/// secret, in locked memory. Kept out of line, so the caller's `scrub_stack`
+/// reaches this frame.
+#[inline(never)]
+fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf), Error> {
+    match kem {
+        Kem::XWing => {
+            let ek = EncapsulationKey::new_from_slice(recipient_public)
+                .map_err(|_| Error::Format("malformed X-Wing public key".into()))?;
+            // Deterministic entry point with randomness drawn through krypto's
+            // own source: the system-RNG `encapsulate()` panics on RNG failure;
+            // here a failure is `Hardening` like everywhere else in the crate.
+            let mut rand = Zeroizing::new([0u8; x_wing::ENCAPSULATION_RANDOMNESS_SIZE]);
+            fill_random(&mut rand[..])?;
+            let (ct, ss) = ek.encapsulate_deterministic(&Array::<u8, U64>::from(*rand));
+            let shared = SecretBuf::from_vec(ss.to_vec())?;
+            Ok((ct.to_vec(), shared))
+        }
+        Kem::X25519 => {
+            let (eph_secret, enc) = x25519_keypair()?;
+            let dh = x25519_shared(&eph_secret, recipient_public)?;
+            let shared = dhkem_shared_secret(&dh, &enc, recipient_public)?;
+            Ok((enc.to_vec(), shared))
+        }
+    }
+}
+
+/// The KEM's `Decap` of `enc` with the recipient's private key: returns the
+/// shared secret, in locked memory. A private key of the wrong length for
+/// `kem` is `Format`; a non-contributory X25519 result is `Auth`. Kept out of
+/// line, so the caller's `scrub_stack` reaches this frame.
+#[inline(never)]
+fn decapsulate(kem: Kem, recipient_secret: &SecretBuf, enc: &[u8]) -> Result<SecretBuf, Error> {
+    let wrong_length = |len: usize| {
+        Error::Format(format!(
+            "a private key for {} must be {} bytes, got {len}",
+            kem.name(),
+            kem.secret_len()
+        ))
+    };
+    if recipient_secret.len() != kem.secret_len() {
+        return Err(wrong_length(recipient_secret.len()));
+    }
+    match kem {
+        Kem::XWing => {
+            let sk = recipient_secret.expose(|b| {
+                <[u8; HPKE_XWING_SECRET_LEN]>::try_from(b).map_err(|_| wrong_length(b.len()))
+            })?;
+            let dk = DecapsulationKeyRejectNonContrib::from(sk);
+            let ct = x_wing::Ciphertext::try_from(enc).map_err(|_| {
+                Error::Format(format!(
+                    "an X-Wing `enc` must be {HPKE_XWING_ENC_LEN} bytes, got {}",
+                    enc.len()
+                ))
+            })?;
+            // Rejects a non-contributory X25519 component with `Auth`.
+            let ss = dk.try_decapsulate(&ct).map_err(|_| Error::Auth)?;
+            SecretBuf::from_vec(ss.to_vec())
+        }
+        Kem::X25519 => {
+            let pk_r = x25519_public(recipient_secret)?;
+            let dh = x25519_shared(recipient_secret, enc)?;
+            dhkem_shared_secret(&dh, enc, &pk_r)
+        }
+    }
 }
 
 /// The KEM-level `suite_id` for DHKEM: `"KEM" || kem_id`.
-fn kem_suite_id(kem_id: u16) -> [u8; 5] {
+fn kem_suite_id(kem: Kem) -> [u8; 5] {
     let mut s = [0u8; 5];
     s[0..3].copy_from_slice(b"KEM");
-    s[3..5].copy_from_slice(&kem_id.to_be_bytes());
+    s[3..5].copy_from_slice(&kem.id().to_be_bytes());
     s
 }
 
@@ -350,9 +662,10 @@ fn labeled_extract(suite_id: &[u8], salt: &[u8], label: &[u8], ikm: &[u8]) -> Ze
     buf.extend_from_slice(suite_id);
     buf.extend_from_slice(label);
     buf.extend_from_slice(ikm);
-    let (prk, _) = Hkdf::<Sha256>::extract(Some(salt), &buf);
+    let (mut prk, _) = Hkdf::<Sha256>::extract(Some(salt), &buf);
     let mut out = Zeroizing::new([0u8; 32]);
     out.copy_from_slice(prk.as_ref());
+    prk.zeroize();
     out
 }
 
@@ -386,7 +699,7 @@ fn labeled_expand(
 /// Kept out of line, so the caller's `scrub_stack` reaches this frame.
 #[inline(never)]
 fn dhkem_shared_secret(dh: &SecretBuf, enc: &[u8], pk_r: &[u8]) -> Result<SecretBuf, Error> {
-    let suite_id = kem_suite_id(HPKE_KEM_ID);
+    let suite_id = kem_suite_id(Kem::X25519);
     let mut kem_context = Vec::with_capacity(enc.len() + pk_r.len());
     kem_context.extend_from_slice(enc);
     kem_context.extend_from_slice(pk_r);
@@ -400,36 +713,52 @@ fn dhkem_shared_secret(dh: &SecretBuf, enc: &[u8], pk_r: &[u8]) -> Result<Secret
     })
 }
 
-/// RFC 9180 §5.2 key schedule, base mode (mode = 0x00, empty psk and psk_id).
-/// Returns `(key, base_nonce)`; the key length `Nk` follows the AEAD.
-/// Kept out of line, so the caller's `scrub_stack` reaches this frame.
-#[inline(never)]
+/// The RFC 9180 §5.2 key schedule for a suite krypto offers. Returns `(key,
+/// base_nonce)`, sized for the suite's AEAD.
 fn key_schedule(
     shared_secret: &SecretBuf,
-    kem_id: u16,
+    suite: Suite,
     info: &[u8],
-    aead_id: u16,
-) -> Result<(SecretBuf, [u8; HPKE_NONCE_LEN]), Error> {
-    let suite_id = hpke_suite_id(kem_id, aead_id);
-    let psk_id_hash = labeled_extract(&suite_id, b"", b"psk_id_hash", b"");
-    let info_hash = labeled_extract(&suite_id, b"", b"info_hash", info);
+) -> Result<(SecretBuf, Vec<u8>), Error> {
+    match suite.kdf {
+        Kdf::HkdfSha256 => key_schedule_for_suite_id(
+            shared_secret,
+            &suite.suite_id(),
+            info,
+            suite.aead.key_len(),
+            suite.aead.nonce_len(),
+        ),
+    }
+}
+
+/// RFC 9180 §5.2 key schedule with HKDF-SHA256, base mode (mode 0x00, empty
+/// psk and psk_id), for the 10-byte `suite_id` given. Returns the key of
+/// `key_len` bytes and the `base_nonce` of `nonce_len` bytes. It takes the
+/// suite as bytes so that a published vector for an AEAD krypto does not offer
+/// can be checked at this step. Kept out of line, so the caller's
+/// `scrub_stack` reaches this frame.
+#[inline(never)]
+fn key_schedule_for_suite_id(
+    shared_secret: &SecretBuf,
+    suite_id: &[u8; 10],
+    info: &[u8],
+    key_len: usize,
+    nonce_len: usize,
+) -> Result<(SecretBuf, Vec<u8>), Error> {
+    let psk_id_hash = labeled_extract(suite_id, b"", b"psk_id_hash", b"");
+    let info_hash = labeled_extract(suite_id, b"", b"info_hash", info);
     let mut ks_context = Vec::with_capacity(1 + 32 + 32);
     ks_context.push(0x00); // mode_base
     ks_context.extend_from_slice(&psk_id_hash[..]);
     ks_context.extend_from_slice(&info_hash[..]);
-    let secret = shared_secret.expose(|s| labeled_extract(&suite_id, s, b"secret", b""));
-    let nk = if aead_id == HPKE_AEAD_AES128GCM_ID {
-        16
-    } else {
-        32
-    };
+    let secret = shared_secret.expose(|s| labeled_extract(suite_id, s, b"secret", b""));
     // The traffic key goes straight into locked memory (SPEC-hpke §3).
-    let key = SecretBuf::fill_with(nk, |out| {
-        labeled_expand(&suite_id, &secret, b"key", &ks_context, out)
+    let key = SecretBuf::fill_with(key_len, |out| {
+        labeled_expand(suite_id, &secret, b"key", &ks_context, out)
     })?;
-    let mut base_nonce = [0u8; HPKE_NONCE_LEN];
+    let mut base_nonce = vec![0u8; nonce_len];
     labeled_expand(
-        &suite_id,
+        suite_id,
         &secret,
         b"base_nonce",
         &ks_context,
@@ -438,14 +767,15 @@ fn key_schedule(
     Ok((key, base_nonce))
 }
 
-/// How much of the stack below `hpke_seal`/`hpke_open` is overwritten after the
-/// crypto (SPEC-memory §6). Sized like `AEAD_SCRUB_BYTES` in aead.rs — whose
-/// measurement covers the cipher family: below the caller of `seal`/`open` the
-/// deepest of the three algorithms used about 9.9 KiB in an optimised build and
-/// 55.9 KiB in a debug build — with margin for the ML-KEM-768 frames the X-Wing
-/// path adds on top. The HKDF/HMAC state of the dependencies and the AEAD key
-/// copies live in the helpers' frames, so the helpers are `#[inline(never)]`
-/// and the overwrite reaches them.
+/// How much of the stack below `hpke_kem_keypair`, `hpke_seal` and `hpke_open`
+/// is overwritten after the crypto (SPEC-memory §6). Sized like
+/// `AEAD_SCRUB_BYTES` in aead.rs — whose measurement covers the cipher family:
+/// below the caller of `seal`/`open` the deepest of the three algorithms used
+/// about 9.9 KiB in an optimised build and 55.9 KiB in a debug build — with
+/// margin for the ML-KEM-768 frames the X-Wing path adds on top. The HKDF/HMAC
+/// state of the dependencies and the AEAD key copies live in the helpers'
+/// frames, so the helpers are `#[inline(never)]` and the overwrite reaches
+/// them.
 #[cfg(not(debug_assertions))]
 const HPKE_SCRUB_BYTES: usize = 16 * 1024;
 #[cfg(debug_assertions)]
@@ -455,69 +785,108 @@ const HPKE_SCRUB_BYTES: usize = 96 * 1024;
 /// copies, as `primitive_seal`/`primitive_open` are (aead.rs).
 #[inline(never)]
 fn aead_seal(
-    aead_id: u16,
+    aead: Aead,
     key: &SecretBuf,
-    nonce: &[u8; HPKE_NONCE_LEN],
+    nonce: &[u8],
     pt: &[u8],
-    aad: &[u8],
+    ad: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    key.expose(|key| match aead_id {
-        HPKE_AEAD_AES256GCM_ID => {
+    key.expose(|key| match aead {
+        Aead::Aes256Gcm => {
             let k = <&aes_gcm::Key<Aes256Gcm>>::try_from(key)
                 .map_err(|_| Error::Hardening("AES-256-GCM requires a 32 B key".into()))?;
-            let n = <&Nonce<Aes256Gcm>>::try_from(&nonce[..])
+            let n = <&Nonce<Aes256Gcm>>::try_from(nonce)
                 .map_err(|_| Error::Hardening("AES-256-GCM requires a 12 B nonce".into()))?;
             Aes256Gcm::new(k)
-                .encrypt(n, Payload { msg: pt, aad })
+                .encrypt(n, Payload { msg: pt, aad: ad })
                 .map_err(|_| Error::Hardening("AEAD encryption failed".into()))
         }
-        HPKE_AEAD_AES128GCM_ID => {
-            let k = <&aes_gcm::Key<Aes128Gcm>>::try_from(key)
-                .map_err(|_| Error::Hardening("AES-128-GCM requires a 16 B key".into()))?;
-            let n = <&Nonce<Aes128Gcm>>::try_from(&nonce[..])
-                .map_err(|_| Error::Hardening("AES-128-GCM requires a 12 B nonce".into()))?;
-            Aes128Gcm::new(k)
-                .encrypt(n, Payload { msg: pt, aad })
-                .map_err(|_| Error::Hardening("AEAD encryption failed".into()))
-        }
-        _ => Err(Error::Format(format!(
-            "AEAD id {aead_id:#06x} is not implemented"
-        ))),
     })
 }
 
 /// Kept out of line, as `aead_seal`.
 #[inline(never)]
 fn aead_open(
-    aead_id: u16,
+    aead: Aead,
     key: &SecretBuf,
-    nonce: &[u8; HPKE_NONCE_LEN],
+    nonce: &[u8],
     body: &[u8],
-    aad: &[u8],
+    ad: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    key.expose(|key| match aead_id {
-        HPKE_AEAD_AES256GCM_ID => {
+    key.expose(|key| match aead {
+        Aead::Aes256Gcm => {
             let k = <&aes_gcm::Key<Aes256Gcm>>::try_from(key)
                 .map_err(|_| Error::Hardening("AES-256-GCM requires a 32 B key".into()))?;
-            let n = <&Nonce<Aes256Gcm>>::try_from(&nonce[..])
+            let n = <&Nonce<Aes256Gcm>>::try_from(nonce)
                 .map_err(|_| Error::Hardening("AES-256-GCM requires a 12 B nonce".into()))?;
             Aes256Gcm::new(k)
-                .decrypt(n, Payload { msg: body, aad })
+                .decrypt(n, Payload { msg: body, aad: ad })
                 .map_err(|_| Error::Auth)
         }
-        HPKE_AEAD_AES128GCM_ID => {
-            let k = <&aes_gcm::Key<Aes128Gcm>>::try_from(key)
-                .map_err(|_| Error::Hardening("AES-128-GCM requires a 16 B key".into()))?;
-            let n = <&Nonce<Aes128Gcm>>::try_from(&nonce[..])
-                .map_err(|_| Error::Hardening("AES-128-GCM requires a 12 B nonce".into()))?;
-            Aes128Gcm::new(k)
-                .decrypt(n, Payload { msg: body, aad })
-                .map_err(|_| Error::Auth)
-        }
-        _ => Err(Error::Format(format!(
-            "AEAD id {aead_id:#06x} is not implemented"
-        ))),
     })
+}
+
+#[cfg(test)]
+mod lists {
+    use super::*;
+
+    /// Each list has exactly one default entry, gives every entry back from its
+    /// id, and gives nothing for an id that is not in it.
+    #[test]
+    fn each_list_has_one_default_and_reads_its_ids() {
+        let defaults = |standings: &[Standing]| {
+            standings
+                .iter()
+                .filter(|s| **s == Standing::Default)
+                .count()
+        };
+        assert_eq!(defaults(&Kem::ALL.map(Kem::standing)), 1, "KEM");
+        assert_eq!(defaults(&Kdf::ALL.map(Kdf::standing)), 1, "KDF");
+        assert_eq!(defaults(&Aead::ALL.map(Aead::standing)), 1, "AEAD");
+
+        for kem in Kem::ALL {
+            assert_eq!(Kem::from_id(kem.id()), Some(kem));
+        }
+        for kdf in Kdf::ALL {
+            assert_eq!(Kdf::from_id(kdf.id()), Some(kdf));
+        }
+        for aead in Aead::ALL {
+            assert_eq!(Aead::from_id(aead.id()), Some(aead));
+        }
+
+        // DHKEM(P-256), HKDF-SHA384 and AES-128-GCM: registered, not offered.
+        assert_eq!(Kem::from_id(0x0010), None);
+        assert_eq!(Kdf::from_id(0x0002), None);
+        assert_eq!(Aead::from_id(0x0001), None);
+    }
+
+    /// The whole header is in the associated data: an envelope whose AEAD was
+    /// given the caller's `aad` alone does not open, while the same parts
+    /// sealed with the header in front of `aad` do.
+    #[test]
+    fn the_header_is_in_the_associated_data() {
+        let (secret, public) = x25519_keypair().unwrap();
+        let suite = Suite {
+            kem: Kem::X25519,
+            kdf: Kdf::HkdfSha256,
+            aead: Aead::Aes256Gcm,
+        };
+        let header = suite.header();
+        let pt = SecretBuf::from_vec(b"message".to_vec()).unwrap();
+
+        let (enc, ct) = seal_parts(suite, &public, b"ctx", b"aad", &pt).unwrap();
+        let without_header = [&header[..], &enc, &ct].concat();
+        assert!(matches!(
+            hpke_open(&secret, b"ctx", b"aad", &without_header),
+            Err(Error::Auth)
+        ));
+
+        let ad = associated_data(&header, b"aad");
+        let (enc, ct) = seal_parts(suite, &public, b"ctx", &ad, &pt).unwrap();
+        let with_header = [&header[..], &enc, &ct].concat();
+        let opened = hpke_open(&secret, b"ctx", b"aad", &with_header).unwrap();
+        opened.expose(|p| assert_eq!(p, b"message"));
+    }
 }
 
 #[cfg(test)]
@@ -525,29 +894,139 @@ mod vectors {
     use super::*;
     use crate::hex;
 
-    // RFC 9180 Appendix A.1.1 (base mode, DHKEM(X25519, HKDF-SHA256),
-    // HKDF-SHA256, AES-128-GCM), with the private keys as corrected by
-    // erratum 7121. `enc`, `shared_secret`, `key`, `base_nonce` and the seq-0
-    // encryption are as printed in the RFC.
-    const SK_RM: &str = "4012c550263fc8ad58375df3f557aac531d26850903e55a9f23f21d8534e8a48";
-    const ENC: &str = "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431";
-    const INFO: &str = "4f6465206f6e2061204772656369616e2055726e";
-    const SHARED_SECRET: &str = "fe0e18c9f024ce43799ae393c7e8fe8fce9d218875e8227b0187c04e7d2ea1fc";
-    const KEY: &str = "4531685d41d65f03dc48f6b8302c05b0";
-    const BASE_NONCE: &str = "56d890e5accaaf011cff4b7d";
+    fn unhex(s: &str) -> Vec<u8> {
+        hex::decode(s).unwrap()
+    }
 
+    fn secret(s: &str) -> SecretBuf {
+        SecretBuf::from_vec(unhex(s)).unwrap()
+    }
+
+    fn hex_of(b: &SecretBuf) -> String {
+        b.expose(|b| hex::encode(b).unwrap())
+    }
+
+    /// RFC 9180's machine-readable test vectors (github.com/cfrg/draft-irtf-cfrg-hpke,
+    /// commit 5f503c564da00b0687b3de75f1dfbdfc4079ad31, test-vectors.json): base
+    /// mode, DHKEM(X25519, HKDF-SHA256) 0x0020, HKDF-SHA256 0x0001, AES-256-GCM
+    /// 0x0002 — the suite krypto writes for an X25519 key. The DHKEM step with
+    /// `skRm` and `enc` gives `shared_secret`, the key schedule gives `key` and
+    /// `base_nonce`, and the first encryption (sequence number 0) seals and
+    /// opens as the vector says.
     #[test]
-    fn dhkem_and_key_schedule_match_rfc9180_a_1_1() {
-        let sk_rm = SecretBuf::from_vec(hex::decode(SK_RM).unwrap()).unwrap();
-        let enc = hex::decode(ENC).unwrap();
-        let info = hex::decode(INFO).unwrap();
-        let pk_r = x25519_public(&sk_rm).unwrap();
-        let dh = x25519_shared(&sk_rm, &enc).unwrap();
-        let shared = dhkem_shared_secret(&dh, &enc, &pk_r).unwrap();
-        shared.expose(|s| assert_eq!(hex::encode(s).unwrap(), SHARED_SECRET));
+    fn x25519_suite_matches_the_rfc9180_vector() {
+        const SK_RM: &str = "497b4502664cfea5d5af0b39934dac72242a74f8480451e1aee7d6a53320333d";
+        const ENC: &str = "6c93e09869df3402d7bf231bf540fadd35cd56be14f97178f0954db94b7fc256";
+        const INFO: &str = "4f6465206f6e2061204772656369616e2055726e";
+        const SHARED_SECRET: &str =
+            "3101c54c3a4f87439eaac080699ed9bbcc726ffe44e860c0424ccb7e3e2ead7b";
+        const KEY: &str = "f50b0609186798729ed0564b36ef2ef8044f1f9d05636874d1f46c819c7a669f";
+        const BASE_NONCE: &str = "151d9929e2449747889bc923";
+        const AAD: &str = "436f756e742d30";
+        const PT: &str = "4265617574792069732074727574682c20747275746820626561757479";
+        const CT: &str = "e5d84cd531cfb583096e7cfa9641bd3079cf3a91cda813c52deb5f512be9931980a41de125a925cdad859d5b7a";
+
+        let shared = decapsulate(Kem::X25519, &secret(SK_RM), &unhex(ENC)).unwrap();
+        assert_eq!(hex_of(&shared), SHARED_SECRET);
+
+        let suite = Suite {
+            kem: Kem::X25519,
+            kdf: Kdf::HkdfSha256,
+            aead: Aead::Aes256Gcm,
+        };
+        let (key, base_nonce) = key_schedule(&shared, suite, &unhex(INFO)).unwrap();
+        assert_eq!(hex_of(&key), KEY);
+        assert_eq!(hex::encode(&base_nonce).unwrap(), BASE_NONCE);
+
+        let ct = aead_seal(Aead::Aes256Gcm, &key, &base_nonce, &unhex(PT), &unhex(AAD)).unwrap();
+        assert_eq!(hex::encode(&ct).unwrap(), CT);
+        let pt = aead_open(Aead::Aes256Gcm, &key, &base_nonce, &ct, &unhex(AAD)).unwrap();
+        assert_eq!(hex::encode(&pt).unwrap(), PT);
+    }
+
+    /// draft-ietf-hpke-pq-05, Appendix A.5 (github.com/hpkewg/hpke-pq, tag
+    /// draft-ietf-hpke-pq-05, test-vectors.json): base mode, MLKEM768-X25519
+    /// (X-Wing) 0x647A, HKDF-SHA256 0x0001, ChaCha20Poly1305 0x0003. No
+    /// published vector has X-Wing with AES-256-GCM, so this one covers the KEM
+    /// and the key schedule: the public key made from `skRm` is `pkRm`,
+    /// decapsulating `enc` with `skRm` gives `shared_secret`, and the key
+    /// schedule with the vector's `suite_id` gives `key` and `base_nonce`. It
+    /// does not cover the AEAD step, since krypto offers no ChaCha20Poly1305
+    /// for HPKE, nor the `suite_id` krypto writes for X-Wing.
+    #[test]
+    fn xwing_kem_and_key_schedule_match_the_hpke_pq_vector() {
+        const SK_RM: &str = "b6bfa0299b955e85224df2e468f29eeab377ff3b96d4462b39447a22d32b91be";
+        const PK_RM: &str = "\
+            d3d102410970b8bab2984008669914490c95dea2c2ae331ca229aaf3609a6d5acbd60a9ecdd71cd462c08300c474e318\
+            b554675679b6d4e1bb1a76269a7a87e68335ba54593239290f35b65e5aa0d3352933339336e83260125e10ac21c97b40\
+            cff8385a18b2b7d62436377a13b00c27d22fea4176ff76ab80970ff0e26101c245b7c33dcaa420da8ab4df41b88985c6\
+            f3845e5a5364e7d7a74ae764c175bd462017cbbc5f684a7e4494391d050b83ba9ba66347774c707658c5cfe481a8c20e\
+            fc670314d7569a4793625abfd6579435b31886f80924c88c9a4011a0c58b6fe85c5330ca27aa80ffcc58d3ac6a759897\
+            b44893bf8b520802b4d7d56bc24976ba32c070f0cc7fd88c19e958de0b8fe93a7669b5bb8cf80a88e6aa827924cb1659\
+            fe6177023611ddd30eb913ad8b2c08fc8209bb9719c61450518881ca5b12b8c73ba3c27824773b5ec6571df41b277555\
+            d9aa8f566444614a8473d3b1a5e997af066ae1f355338302952281c82ba94f50a22e9ba55a56193d1a3f4b5365f7eb2c\
+            a81cb4573c33d1d9861cac8d4cf327c0393ab0c0b02572bbc3821bedb45d40257e1f7643796786fcf50126eb136b3573\
+            7794168a15643973639f6b6f3dd945d3ac6a5ab96e5d4b8fdcc54809053828610ee3a56bf4c84447147a9ca5745d5c05\
+            e3d9cfa659bb4c4c8f2e006826c27633a120c32151deaa2a98bc9578232b518604a5186fc7ac6a1e594b09106418eb1a\
+            a1ec6b44fabeae5105d75531b9279b07f6277ab297a5ea77d2383154bcb9db8a08fbb10522987d63c99958a774160333\
+            f5f208567a311464b59ebb8cc8375a1f02470de68bad55c8e5184c8c4a0dcd45bfb59995f4c48ecf947896126830818a\
+            ca48c0749c057b6591d381922d8bb593e09d4bb7b6b046179c16a1d6b4149fb1cee31b6b9a015cca526cfac8bf060c69\
+            9e751c9456c26d832d58926032bb78ffa44d0d024f7a417e1b452f1f779d49c86e0784ab97686acb025c90f9893cc13b\
+            fc9186f0e9946ba498eb15a6684828bc0ca91482ce91dc4c12d0ce4b936e2556aebdc48cede6adcc066e78895086b493\
+            16725d9a0987ca75a7e00b0bbe909397389fead7a8ff73bf94bb4272b27b9354bdbf3777a978024d074a45077ed0435b\
+            8b845e4481139b39ad1276973fd1cd8b1cc6e27b16998a7d6295c98347998d6669b15270dba7c098f16136015bd3b1c5\
+            897b1312f230e49bc07476cf4deb5bf0c971d5ac37f980283940c4e52999c549aed09681a7f350f5a1bb1dd5a3b8837a\
+            22d506eb2029146817ec955d9dbc2939514ecf468c4eeb85198230effac612fb73348b42bcb9b27d9816a16596fb3618\
+            e71bcc321a4523a66ca248ac032c06b9e24cb084c59bc489868639ae7533f8f03a4eeb56f8a3568f687f38f83fbe1636\
+            73eb76275b79d7f32a9109c30eaa96a0f622503c0337801fd9b2007603ce73c0378b250c35b634b6c8ac2cec1fbb2456\
+            1a7a7812e77b4844bf9c6a299b409303c85199ca5dc6eac4e4f85ff10a464d96c71382760af67fdf006c4eb6b627861d\
+            5bf1978588c02825ac70206274742af05a0dd136c2d465ac90b4293d05381d5911dcf48a878a6cf8d971d62c14700867\
+            e91dd050f85d68c32e227e5be68d3de029608179f6f83b95e5deb6263fc01c80641763ebe08e7add5686b0ed1d1e7053\
+            982aa616130939d0a09462df7dc74d05";
+        const ENC: &str = "\
+            ab354dd589f74ee0eab7718a630cbec5df1d09058e177cd6dd141d883450ddd70c050d88bed3d07cce23415cab411108\
+            cc30906482a71adcb134a56e978a6152a8e063b24acd1534f264f10458152a9ed4f1f32b3d480c4f2453b7fdea772014\
+            6b3ee92cf8a13a4840076f68c911c65fa3db5053fb0aabf79e64cd5e7aa71b2b9641e713ec7df552e17d5020f8721ee4\
+            49b42c888e2a3f87cfd96e3a98c3e7c4cd8f647f899570f596bf17d2b6fa2cad19706d9cc3cf09493e1c7ffa0eb2a455\
+            9ae1d940fdbef97bed383e6ccfdb448d9f1a81805166b32c2af2e16878c6dc46ab43323ed9c136b925239782e3c329c3\
+            1a5cf2a80faf025a80766e244605c27afe4b624d9d8ca99b6ef5439ed1ad044b518c434385acd49f1369ded6624a2832\
+            a571ccdd70d08b3c04cb1cd3136166f9a485f536f69ec66f0293e840025ccaac42f8e5f7c9cb818076c272797047f5e5\
+            0c1e9f1dab81cfb48fe4c4998b2427f009702b145f34ad8dbc3e7ad4e4023057ba31cd02c4c0545ebf71eb02533e8eaa\
+            2b2f2690ee1407bf1f66dc5f4d836c45b82f10b720df72d237488a9af1b6dfb4741fd613379c2e211e77f7fae6b3734a\
+            d81de2d452005334857c4a3cbc82afc7428fe510495969b296d24e1a7431f557d48578cf92ae86c0392f0ba73755a9e5\
+            465c8e3495e4cd2a82d463244341e39414e26c9b242f31d2cf0e46b2aeb11dd5e56ec44834350d151344229e410faff2\
+            b2ace5c9b3fa12571db1d28da2c7133492781dac41b7a7e2bac2260fd12f56939033587824c9dfb17d41b3bceea53763\
+            193abe0c7c184d5de161ef5312f31fab42478c9a193b868e4d29b2b7624f3ebe740f393d03d843cd5327286a579fd2a6\
+            e37aca5b64f9316115d612c7781e704ea7d182701c5019975cad14fbf4ab3904d4a35acaf0be32d716a1ef5d7188fc41\
+            8ae9e60744325a3e8001655b756df94c24031c3ce32bd90c0ecdac52ca140fdad7f44d04bd0a7e2a726c54cf9793f878\
+            4a23296f65da3fd1cbc18300d503c5b27be99b9b0e32d20b3614dc8a999f30c2779dd7886cfd486dc1c93ebcf517b521\
+            0a4359d9fa1805381f0f2261ff47de01de555d98bc1a30dda557a83007b61636abaf9041f96890f0f565eefc45859fbc\
+            d32d91b203215541227a4fcc3d95be2ddb0702878caa20f2da62c4ff9fe33af591ba1ec241fbe2208e0480f8b1cca167\
+            9c096f8f5a02a33e9df445b3274ac112b43d51510135cd3f532a3379e90bb7f0cb43717e90555bb1a80924cc69577455\
+            687cceb9b1610c05839541e87ad83d79ef3ff24ace1934cfbe989691959d93ac48c716b672b370dd4c144ca1e3250870\
+            7a6ef8aa29b55759b3d054c56bee1baa6f41b84b9fc3fd681a1a1528eac578141529836a29dda1501a49ba2455367256\
+            d2fe6f74ebb74ef9a49a94a4c6cd1dd09810f0e9bffa69dd8c94d226d0b2977b11a35382888961004a44c60fd602e9ff\
+            4271287e9240ba96146515b9db9da60375aeeafeac1eeb764faebacd197df27817c35fe4c5c802e43349d7bc95c8b40c\
+            001449d3251c1d92ff6d5c3b08c4b27c";
+        const INFO: &str =
+            "34663634363532303666366532303631323034373732363536333639363136653230353537323665";
+        const SHARED_SECRET: &str =
+            "e059d39125d1f09a7232413a13ec5cb18a37417675442c962700d59da46d105a";
+        const SUITE_ID: &str = "48504b45647a00010003";
+        const KEY: &str = "100a6260ae1a2660dd575fd4f8bf8ebddda22b8bdb0f1bca9fcb26c0aa12418e";
+        const BASE_NONCE: &str = "b55542ef5c7fc75d075bbfde";
+
+        let seed: [u8; HPKE_XWING_SECRET_LEN] = unhex(SK_RM).try_into().unwrap();
+        let (sk_rm, pk_rm) = xwing_keypair_from_seed(&seed).unwrap();
+        assert_eq!(hex::encode(&pk_rm).unwrap(), PK_RM);
+
+        let shared = decapsulate(Kem::XWing, &sk_rm, &unhex(ENC)).unwrap();
+        assert_eq!(hex_of(&shared), SHARED_SECRET);
+
+        let suite_id: [u8; 10] = unhex(SUITE_ID).try_into().unwrap();
         let (key, base_nonce) =
-            key_schedule(&shared, HPKE_KEM_ID, &info, HPKE_AEAD_AES128GCM_ID).unwrap();
-        key.expose(|k| assert_eq!(hex::encode(k).unwrap(), KEY));
+            key_schedule_for_suite_id(&shared, &suite_id, &unhex(INFO), 32, 12).unwrap();
+        assert_eq!(hex_of(&key), KEY);
         assert_eq!(hex::encode(&base_nonce).unwrap(), BASE_NONCE);
     }
 }

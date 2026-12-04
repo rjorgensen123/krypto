@@ -551,21 +551,27 @@ derivation, in the context or the salt.
 ```rust
 use krypto::exchange;
 use krypto::hpke;
+use krypto::SecretBuf;
 
 let (recipient_priv, recipient_pub) = exchange::x25519_keypair()?;
-let envelope = hpke::hpke_seal(&recipient_pub, b"my-app/envelope/v1", b"aad", b"secret")?;
+let secret = SecretBuf::from_vec(b"secret".to_vec())?;
+let envelope = hpke::hpke_seal(&recipient_pub, b"my-app/envelope/v1", b"aad", &secret)?;
 // ... send the envelope ...
 let pt = hpke::hpke_open(&recipient_priv, b"my-app/envelope/v1", b"aad", &envelope)?;
 ```
 
-HPKE base mode as a one-shot operation (RFC 9180): the envelope is self-describing
-(`kem_id | kdf_id | aead_id | enc | base_nonce | ciphertext || tag`), verified against the RFC's
-test vectors. `info` binds the envelope to its purpose and is never empty; `aad` is the AEAD's
-associated data. Base mode authenticates no one — check the recipient's public key by your own
-means. See [SPEC-hpke](../spec/SPEC-hpke.md) for the format and the rules, and the post-quantum
-path (new `kem_id`s beside DHKEM(X25519), without a format change).
+HPKE base mode as a one-shot operation (RFC 9180): the envelope says what it is
+(`FAFH | version | kem_id | kdf_id | aead_id | enc | ciphertext || tag`), its whole header is
+authenticated, and no nonce is carried. The KEM follows the recipient's key: X-Wing, the
+post-quantum hybrid, for a key from `hpke::hpke_kem_keypair`, and X25519 for a key from
+`exchange::x25519_keypair`, as above. Checked against RFC 9180's test vectors for the X25519
+suite, and against a published X-Wing vector for the KEM and the key schedule. `info` binds the
+envelope to its purpose and is never empty; `aad` is authenticated after the header and is not
+stored in the envelope. Base mode authenticates no one — check the recipient's public key by
+your own means. See [SPEC-hpke](../spec/SPEC-hpke.md) for the format and the rules, and the
+post-quantum path (further `kem_id`s beside X-Wing and DHKEM(X25519), without a format change).
 
-*In Python: [Agreeing on a key with a peer](Python.md#agreeing-on-a-key-with-a-peer-x25519).*
+*In Python: [Sealing a message to a public key](Python.md#sealing-a-message-to-a-public-key-hpke).*
 
 ## The small utilities
 

@@ -327,7 +327,8 @@ Why the material is not a key: [Agreeing on a key with a peer](Usage.md#agreeing
 from krypto_py import exchange, hpke
 
 recipient_priv, recipient_pub = exchange.x25519_keypair()
-envelope = hpke.hpke_seal(recipient_pub, b"my-app/envelope/v1", b"aad", b"secret")
+secret = krypto.SecretBuf.from_vec(b"secret")
+envelope = hpke.hpke_seal(recipient_pub, b"my-app/envelope/v1", b"aad", secret)
 pt = hpke.hpke_open(recipient_priv, b"my-app/envelope/v1", b"aad", envelope)
 ```
 

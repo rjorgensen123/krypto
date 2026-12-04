@@ -40,6 +40,14 @@ krypto has written stays readable, and writing with an older one is the caller's
 `spec/SPEC-krypto.md` and the documents now say this as one rule. `spec/THREAT-MODEL.md` §4.8
 follows its sources more closely.
 
+### Changed — the HPKE envelope follows the specification *(2026-12-05)*
+
+An envelope now starts with krypto's magic `FAFH` and a format version, its whole header is
+authenticated, no nonce is carried, and AES-256-GCM is the only AEAD written and read. `hpke_seal`
+takes the plaintext as a `SecretBuf`, and the KEM and the AEAD are lists (`Kem`, `Aead`). Tested
+against RFC 9180's vector for X25519 with AES-256-GCM and the HPKE post-quantum draft's vector for
+the X-Wing KEM and key schedule.
+
 ## [0.9.1] — 2026-11-29
 
 *No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after

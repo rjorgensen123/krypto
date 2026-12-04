@@ -68,8 +68,8 @@ magic (4) | version (1) | kem_id (2) | kdf_id (2) | aead_id (2) | enc | cipherte
 - `info` (RFC 9180 §5.1) is the caller's binding of the envelope to its purpose, bounded like
   every input (a `MAX_*` limit, stated in the API document). RFC 9180 makes it optional, empty
   by default; krypto requires one (SPEC-answers).
-- Plaintext limit: the same maximum as blobs. An envelope longer than the limit plus header and
-  the longest tag is a format error, checked first.
+- Plaintext limit: the same maximum as blobs. An envelope longer than that limit plus the
+  header, the longest `enc` and the tag is a format error, checked first (SPEC-answers).
 
 ### 2.1 Which algorithm is used: the newest by default, an upgrade, or a named one
 
@@ -84,10 +84,14 @@ shape. An algorithm is chosen in one of three ways:
   until the caller upgrades it: an envelope is opened with the key it was sealed to and sealed
   again to a key of the newest kind, in one operation, the content staying in protected memory
   in between. The caller does not say what it upgrades from or to. The KEM belongs to the key,
-  so an upgrade needs a new key pair; the old key pair still opens what was sealed to it.
-- **A named one.** Beside each of these there is a parallel operation that takes the
-  algorithm's id: a key pair is made for a named KEM, and an envelope is opened only if it
-  names the given algorithms. A caller can in this way hold its whole use to one algorithm.
+  so an upgrade needs a new key pair; the old key pair still opens what was sealed to it. The
+  upgrade keeps the caller's `info` and associated data, and refuses a new key that is not of
+  the newest kind.
+- **A named one.** Beside making a key pair, sealing and opening there is a parallel operation
+  that takes the algorithm's id: a key pair is made for a named KEM, an envelope is sealed
+  with a named KEM and AEAD, and an envelope is opened only if it names the given KEM and
+  AEAD; one that names others is a format error. A caller can in this way hold its whole use
+  to one algorithm. An algorithm that is read only cannot be named for writing.
 
 krypto keeps one list for the KEM and one for the AEAD, and the KDF, with its single entry, is
 kept the same way. Each entry has the id, the sizes and a standing (SPEC-krypto):
@@ -115,16 +119,20 @@ someone has already recorded is as exposed as it was (section 4).
 
 ## 3. Rules the implementation follows
 
-- Private keys and the shared secret cross the API only in the crate's locked secret types; the
-  shared secret and the final traffic key are written straight into protected memory, as key
-  agreement does today (SPEC-memory). Intermediate PRKs (DHKEM's `eae_prk` and the
+- Private keys, the plaintext and the shared secret cross the API only in the crate's locked
+  secret types. The shared secret and the final traffic key are held in protected memory, as
+  key agreement's result is today (SPEC-memory): written straight there where krypto computes
+  them, and copied in, with the copy wiped, where the KEM library hands the shared secret over
+  in memory of its own. Intermediate PRKs (DHKEM's `eae_prk` and the
   schedule's `secret`) are zeroized on drop, and the stack below the operation is overwritten
   afterwards, success or failure (SPEC-memory §6).
 - The X25519 all-zero (non-contributory) result is refused with an authentication error
   (RFC 9180 §7.1.4), as key agreement already does.
-- Open failure is an authentication error; a malformed envelope — cut short, not krypto's
-  magic, an unknown version or algorithm id, over the limit — is a format error. No input
-  makes the library panic; no error carries key material or plaintext (SPEC-answers).
+- Open failure is an authentication error; a malformed envelope — cut short of its header or
+  its `enc`, not krypto's magic, an unknown version or algorithm id, over the limit — is a
+  format error. A body shorter than the tag is a changed envelope and an authentication
+  error, as for a blob. No input makes the library panic; no error carries key material or
+  plaintext (SPEC-answers).
 - Base mode authenticates **no one** (RFC 9180 §9.1.2, §9.8): whoever holds the recipient's
   public key can seal. There is no replay protection and no forward secrecy against compromise
   of the recipient's private key (§9.7.3, §9.7.4). The caller authenticates the peer's public

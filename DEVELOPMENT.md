@@ -8,7 +8,7 @@ how to use it is in the [README](README.md) and under [`docs/`](docs/Home.md).
 
 | Path | What it is |
 |---|---|
-| `src/` | The crate. `lib.rs` is the public root; each module is one area: `secret` (locked memory), `kdf` (master key, HKDF, HMAC), `aead` (the blob), `store` (`SecretStore`), `password` (Argon2id), `sign`, `exchange`, `hex`, `base64`, `util`, `harden`, `error` |
+| `src/` | The crate. `lib.rs` is the public root; each module is one area: `secret` (locked memory), `kdf` (master key, HKDF, HMAC), `aead` (the blob), `store` (`SecretStore`), `password` (Argon2id), `sign`, `exchange`, `hpke` (the envelope to a public key), `hex`, `base64`, `util`, `harden`, `error` |
 | `src/ffi.rs` | The only module with `unsafe`: memory locking, guard pages and the hardening system calls. Private |
 | `src/bin/krypto-cli/` | The test tool `krypto-cli`, with `inspect` |
 | `krypto-py/` | The Python binding, built from the same code |
@@ -52,16 +52,16 @@ logs. Guard: `every_error_says_what_went_wrong_and_nothing_secret`.
 
 ## Formats and specifications
 
-**What is stored is frozen.** The blob format, the store file formats and the context strings keys
-are derived with cannot change, because stored data depends on them. A new need gets a new
-version beside the old one. Guard: `files_made_once_still_open`.
+**What is stored is frozen.** The blob format, the store file formats, the HPKE envelope format
+and the context strings keys are derived with cannot change, because stored data depends on them.
+A new need gets a new version beside the old one. Guard: `files_made_once_still_open`.
 
 **What has been written stays readable.** An algorithm or a format version that stored data
 names is never taken out of reading. A change that adds an algorithm adds it to the list for its
-kind (`Alg` in `src/aead.rs` for the blob's ciphers) together with the code that seals and opens
-with it; opening goes by the id in the data. A change that retires one changes how it is
-offered — the default, offered by name, or read only — and leaves its reading in place. The rule
-is in `spec/SPEC-krypto.md`.
+kind (`Alg` in `src/aead.rs` for the blob's ciphers; `Kem`, `Kdf` and `Aead` in `src/hpke.rs`
+for the HPKE envelope) together with the code that seals and opens with it; opening goes by the
+id in the data. A change that retires one changes how it is offered — the default, offered by
+name, or read only — and leaves its reading in place. The rule is in `spec/SPEC-krypto.md`.
 
 **The specification comes first.** The specification is in `spec/`. A change to a stored format,
 or to anything else it settles, is settled there before the code is written. A specification

@@ -409,8 +409,9 @@ def test_sign_and_exchange():
 
 def test_hpke_seal_open():
     secret, public = exchange.x25519_keypair()
-    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", b"secret message")
-    assert envelope[:2] == hpke.HPKE_KEM_ID.to_bytes(2, "big")
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", k.SecretBuf.from_vec(b"secret message"))
+    assert envelope[:5] == b"FAFH\x01"
+    assert envelope[5:7] == hpke.HPKE_KEM_ID.to_bytes(2, "big")
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"secret message"
     with pytest.raises(k.AuthError):
         hpke.hpke_open(secret, b"test/hpke", b"other", envelope)
@@ -421,8 +422,8 @@ def test_hpke_seal_open():
 def test_hpke_xwing_roundtrip():
     secret, public = hpke.hpke_kem_keypair()
     assert len(public) == hpke.HPKE_XWING_PUBLIC_LEN
-    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", b"pq message")
-    assert envelope[:2] == hpke.HPKE_KEM_XWING_ID.to_bytes(2, "big")
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", k.SecretBuf.from_vec(b"pq message"))
+    assert envelope[5:7] == hpke.HPKE_KEM_XWING_ID.to_bytes(2, "big")
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"pq message"
 
 

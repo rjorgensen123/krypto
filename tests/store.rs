@@ -602,8 +602,9 @@ fn the_lock_file_is_private_and_never_goes_stale() {
 }
 
 /// (0.8.0) Files made once by an earlier build, with the master key 0..32: a
-/// blob for each algorithm and a store. They must open for as long as the
-/// format is frozen.
+/// blob for each algorithm and a store; and an HPKE envelope for each KEM, to
+/// the recipient private key 0..32. They must open for as long as the format
+/// is frozen.
 #[test]
 fn files_made_once_still_open() {
     let mk = MasterKey::from_bytes(SecretBuf::from_vec((0u8..32).collect()).unwrap()).unwrap();
@@ -623,6 +624,16 @@ fn files_made_once_still_open() {
         krypto::open(&key, &blob)
             .unwrap()
             .expose(|b| assert_eq!(b, b"value from rust", "{alg}"));
+    }
+    // The HPKE envelopes, made once by this code: `hpke_seal` with `info`
+    // `ctx/v1` and `aad` `s`, to the public key of the private key 0..32, used
+    // as an X25519 key and as an X-Wing key.
+    let recipient = SecretBuf::from_vec((0u8..32).collect()).unwrap();
+    for kem in ["x25519", "xwing"] {
+        let envelope = std::fs::read(fixture(&format!("rust-hpke-{kem}.bin"))).unwrap();
+        krypto::hpke::hpke_open(&recipient, b"ctx/v1", b"s", &envelope)
+            .unwrap()
+            .expose(|b| assert_eq!(b, b"value from rust", "{kem}"));
     }
     // A copy, so the lock file and the 0600 on open stay out of the fixtures.
     let dir = store_dir("frozen");

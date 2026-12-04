@@ -76,8 +76,8 @@ sign or verify, the bytes `hex` and `base64` encode or decode to, and the conten
 `SecretBuf::from_vec` and `SecretString::from_string`. *(0.9.0)* `password::MAX_PASSWORD_BYTES`
 (1 KiB) and `password::MAX_PHC_BYTES` (512 bytes), and `sign::MAX_ECDSA_P256_PUBLIC_BYTES` (65),
 `sign::MAX_ECDSA_P256_SIG_BYTES` (72) and `sign::MAX_ECDSA_P256_PKCS8_BYTES` (512), and
-`hpke::MAX_HPKE_ENVELOPE_BYTES` (`MAX_DATA_BYTES` + 1154 bytes: the 1138-byte X-Wing header
-and 16-byte tag) for an envelope `hpke_open` takes. Store names
+`hpke::MAX_HPKE_ENVELOPE_BYTES` (`MAX_DATA_BYTES` + 1147 bytes: the 11-byte header, X-Wing's
+1120-byte `enc` and the 16-byte tag) for an envelope `hpke_open` takes. Store names
 have their own rules (below). An input over its cap is `Format`. ⚠ *(0.9.0)* That holds also for
 what was accepted before: a blob over the limit that an older krypto sealed does not open, and a
 password over 1024 bytes is not hashed, verified or used to derive a key.
@@ -792,46 +792,92 @@ both public keys into the derivation, in the context or the salt.
 pub const HPKE_KEM_ID: u16 = 0x0020;
 pub const HPKE_KEM_XWING_ID: u16 = 0x647A;
 pub const HPKE_KDF_ID: u16 = 0x0001;
-pub const HPKE_AEAD_AES128GCM_ID: u16 = 0x0001;
 pub const HPKE_AEAD_AES256GCM_ID: u16 = 0x0002;
 pub const HPKE_ENC_LEN: usize = X25519_KEY_LEN;
 pub const HPKE_XWING_ENC_LEN: usize = 1120;
 pub const HPKE_XWING_PUBLIC_LEN: usize = 1216;
 pub const HPKE_XWING_SECRET_LEN: usize = 32;
-pub const HPKE_NONCE_LEN: usize = 12;
 pub const HPKE_TAG_LEN: usize = 16;
-pub const HPKE_HEADER_LEN: usize = 6 + HPKE_ENC_LEN + HPKE_NONCE_LEN;
-pub const MAX_HPKE_ENVELOPE_BYTES: usize = MAX_DATA_BYTES + 6 + HPKE_XWING_ENC_LEN + HPKE_NONCE_LEN + HPKE_TAG_LEN;
+pub const HPKE_HEADER_LEN: usize = 11;
+pub const MAX_HPKE_ENVELOPE_BYTES: usize = MAX_DATA_BYTES + HPKE_HEADER_LEN + HPKE_XWING_ENC_LEN + HPKE_TAG_LEN;
+
+pub enum Kem { XWing, X25519 }   // #[non_exhaustive]
+pub enum Aead { Aes256Gcm }      // #[non_exhaustive]
 
 pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;
-pub fn hpke_seal(recipient_public: &[u8], info: &[u8], aad: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, Error>;
+pub fn hpke_seal(recipient_public: &[u8], info: &[u8], aad: &[u8], plaintext: &SecretBuf) -> Result<Vec<u8>, Error>;
 pub fn hpke_open(recipient_secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> Result<SecretBuf, Error>;
 ```
 
-Seal to a recipient's public key, open with the recipient's private key — HPKE base
-mode as a one-shot operation (RFC 9180 §5.1.1). The envelope is self-describing:
-`kem_id (2) | kdf_id (2) | aead_id (2) | enc | base_nonce | ciphertext || tag` — the RFC's
-one-shot fields behind the ids, with the derived sequence-0 `base_nonce` carried explicitly
-(spec §2); the length of `enc` follows the KEM named by `kem_id`. `hpke_kem_keypair` makes an
-X-Wing (MLKEM768-X25519, post-quantum hybrid) keypair. `hpke_seal` writes the KEM the
-recipient public key is for — 1216 bytes is X-Wing (`0x647A`), 32 bytes is DHKEM(X25519)
-(`0x0020`) — plus KDF 0x0001 (HKDF-SHA256) and AEAD 0x0002 (AES-256-GCM); `hpke_open` reads
-the ids from the envelope and also accepts AEAD 0x0001 (AES-128-GCM), so the RFC's own test
-vectors verify. The rule for both directions: **write with the newest algorithm, read
-whatever the id in the data names** — an envelope sealed under an older generation opens
-as-is, and an unknown id fails hard (`Format`), never silently. The caller never migrates
-data to read it.
+Seal to a recipient's public key, open with the recipient's private key — HPKE base mode as a
+one-shot operation (RFC 9180 §5.1.1). The envelope:
+
+```text
+magic "FAFH" (4) | version (1) | kem_id (2) | kdf_id (2) | aead_id (2) | enc | ciphertext || tag
+```
+
+The 11 bytes in front of `enc` (`HPKE_HEADER_LEN`) are the header: `FAFH`, version 1, and the
+IANA HPKE codepoints of the suite, big-endian. `enc` and `ciphertext || tag` are RFC 9180's
+single-shot output for that suite; `enc` is 1120 bytes for X-Wing and 32 for X25519, and the tag
+is 16 bytes. The whole header is authenticated: it goes first in the associated data given to
+the AEAD, before `aad`, and the three ids are also bound into the key schedule, so an envelope
+with any header byte changed does not open. No nonce is carried: both sides derive it in the key
+schedule. The AEAD is AES-256-GCM, the only one krypto offers for HPKE. krypto reads the
+envelopes it makes; reading what other HPKE implementations write is not a goal.
+
+`Kem` and `Aead` are the lists of the algorithms a header can name; HKDF-SHA256 is the only KDF.
+Each entry has its id, its sizes and a standing:
+
+| Kind | Algorithm | Id | Standing |
+|---|---|---|---|
+| KEM | X-Wing (MLKEM768-X25519), `Kem::XWing` | 0x647A | the default |
+| KEM | DHKEM(X25519, HKDF-SHA256), `Kem::X25519` | 0x0020 | offered by name |
+| KDF | HKDF-SHA256 | 0x0001 | the default |
+| AEAD | AES-256-GCM, `Aead::Aes256Gcm` | 0x0002 | the default |
+
+The default is what is written when the caller names nothing; an entry offered by name is
+written, but never as the default. An entry is never removed: an algorithm that is no longer good
+enough becomes read only, and is then still opened but not written, so a key pair or a seal for
+it is `Format`. No entry is read only. No function takes a `Kem` or an `Aead`; they name the
+entries.
+
+`hpke_kem_keypair` makes a key pair for the default KEM, X-Wing: a 32-byte private key and a
+1216-byte public key. `hpke_seal` writes the KEM the recipient public key is for, told by its
+length — 1216 bytes is X-Wing, 32 bytes is X25519 (a key from `exchange::x25519_keypair`) — with
+HKDF-SHA256 and AES-256-GCM. `hpke_open` takes the algorithms from the header, so an envelope
+sealed with an older KEM opens as it is, and a magic, a version or an id krypto does not know
+fails hard (`Format`), never silently. The caller never migrates data to read it.
 
 `info` binds the envelope to its purpose in the key schedule; empty is `Format`, as in
-`MasterKey::derive`. Limits, all `Format` checked before any crypto: recipient public key
-exactly 32 bytes (X25519) or 1216 bytes (X-Wing), `info` at most `MAX_DERIVE_INPUT_BYTES`,
-`aad` at most `MAX_AAD_BYTES`, plaintext at most `MAX_DATA_BYTES`. On open: an envelope over
-`MAX_HPKE_ENVELOPE_BYTES` or too short for its ids or its KEM-sized header, and unknown
-algorithm ids, are `Format`; a body under the tag, a nonce that does not match the key
-schedule, a non-contributory `enc`, or a failed tag are
-`Auth`. A non-contributory recipient public key is `Auth` already at seal, as at open. Base
-mode authenticates no one (RFC 9180 §9.1): authenticate the recipient's public key
-by your own means. Tested against RFC 9180 Appendix A.1.1 (with erratum 7121).
+`MasterKey::derive`. `aad` is the caller's associated data, authenticated after the header; it is
+not stored in the envelope, so the same value must be given at open. Limits, all `Format`: `info`
+at most `MAX_DERIVE_INPUT_BYTES` (1024), `aad` at most `MAX_AAD_BYTES` (1024), the plaintext at
+most `MAX_DATA_BYTES`, and an envelope at most `MAX_HPKE_ENVELOPE_BYTES`. `hpke_seal` checks
+`info`, `aad` and the plaintext, in that order, before any crypto runs, then the recipient public
+key, which must be exactly 1216 or 32 bytes; a non-contributory X25519 public key is `Auth`.
+
+`hpke_open` checks, in this order: an envelope over `MAX_HPKE_ENVELOPE_BYTES` is `Format`;
+shorter than 4 bytes or not starting with `FAFH`, `Format`; cut short of the 11-byte header,
+`Format`; a version other than 1, `Format`; a `kem_id`, `kdf_id` or `aead_id` not in its list —
+AES-128-GCM (0x0001) and ChaCha20Poly1305 (0x0003) among them — `Format`; `info` empty or over
+its limit, or `aad` over its limit, `Format`; cut short of the `enc` of the named KEM, `Format`;
+a body after `enc` shorter than the tag, `Auth`. After those, a private key of the wrong length
+for the named KEM is `Format`, and a non-contributory `enc`, a changed header, `enc` or body, a
+wrong key, or an `info` or `aad` other than at sealing is `Auth`. The messages carry lengths and
+ids only.
+
+Base mode authenticates no one (RFC 9180 §9.1): authenticate the recipient's public key by your
+own means.
+
+Tested against two published vectors, at the inner steps. RFC 9180's machine-readable vectors,
+base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM: the DHKEM step gives the
+shared secret, the key schedule gives the key and the base nonce, and the first encryption gives
+the ciphertext, which opens again. draft-ietf-hpke-pq-05, Appendix A.5, base mode with X-Wing,
+HKDF-SHA256 and ChaCha20Poly1305: the public key made from the private key, the shared secret
+from decapsulation, and the key and base nonce from the key schedule with that vector's suite id.
+No published vector has X-Wing with AES-256-GCM, and krypto offers no ChaCha20Poly1305 for HPKE,
+so the AEAD step of the X-Wing suite is not checked against a vector. Two envelopes made once by
+this code, one for each KEM, must open for as long as the format is frozen.
 
 ---
 

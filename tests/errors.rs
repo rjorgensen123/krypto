@@ -2,7 +2,7 @@
 //! Error messages (0.8.0): each kind says what went wrong, and none carries
 //! key material or plaintext. `krypto-py` raises them with the same text.
 
-use krypto::{Alg, Error, MasterKey, SecretBuf, SecretStore};
+use krypto::{hpke, Alg, Error, MasterKey, SecretBuf, SecretStore};
 
 const PLAINTEXT: &str = "plaintext that must never show";
 
@@ -26,8 +26,14 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     let rollback = SecretStore::open_with_min_counter(&anchored, &m, 1)
         .err()
         .unwrap();
+    // An HPKE envelope of the plaintext, to a recipient whose private key is
+    // the bytes 0x5a.
+    let recipient = SecretBuf::from_vec(vec![0x5a; 32]).unwrap();
+    let recipient_public = krypto::exchange::x25519_public(&recipient).unwrap();
+    let envelope = hpke::hpke_seal(&recipient_public, b"ctx/v1", b"aad", &secret).unwrap();
+    let other_recipient = SecretBuf::from_vec(vec![0xa5; 32]).unwrap();
 
-    let cases: [(Error, &str); 7] = [
+    let cases: [(Error, &str); 10] = [
         (
             krypto::open(&other, &blob).unwrap_err(),
             "authentication failure",
@@ -52,6 +58,18 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
         // fit; built directly here.
         (Error::WrongKey, "the key does not fit"),
         (rollback, "rollback detected"),
+        (
+            hpke::hpke_open(&other_recipient, b"ctx/v1", b"aad", &envelope).unwrap_err(),
+            "authentication failure",
+        ),
+        (
+            hpke::hpke_open(&recipient, b"ctx/v1", b"aad", &envelope[..20]).unwrap_err(),
+            "format error",
+        ),
+        (
+            hpke::hpke_seal(&recipient_public[..31], b"ctx/v1", b"aad", &secret).unwrap_err(),
+            "format error",
+        ),
     ];
     drop(store);
     std::fs::remove_dir_all(&dir).unwrap();
