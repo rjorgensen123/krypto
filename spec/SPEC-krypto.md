@@ -211,8 +211,10 @@ the kernel.
 ## 6. Where krypto ends
 
 krypto does not handle login, sessions or permissions, decide where a master key comes from,
-log, alarm, or count attempts. It is not a service, defines no format for a message sealed to
-a public key, and the library reads no certificates. What it withstands is in THREAT-MODEL.
+log, alarm, or count attempts. It is not a service, and with one exception defines no format
+for a message sealed to a public key — that exception is HPKE (SPEC-hpke), the post-quantum
+migration path (THREAT-MODEL §4.8). The library reads no certificates. What it withstands is
+in THREAT-MODEL.
 
 ### 6.1 What krypto needs
 

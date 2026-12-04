@@ -4,6 +4,23 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added — `spec/SPEC-hpke.md`: HPKE (RFC 9180) base mode as a one-shot operation *(2026-12-04)*
+
+The specification adds the post-quantum migration path: an envelope sealed to a recipient's
+public key in HPKE base mode, assembled from the crate's own primitives. The envelope format is
+fixed; the KEM is an IANA registry entry (DHKEM(X25519, HKDF-SHA256) first; ML-KEM and the X-Wing
+hybrid beside it later); the AEAD is one of the IANA-registered HPKE AEADs, default AES-256-GCM.
+No code yet.
+
+### Changed — `spec/THREAT-MODEL.md` v0.2: the quantum adversary *(2026-12-04)*
+
+New actor T7 (holder of a cryptographically relevant quantum computer, or a recorder of today's
+traffic waiting for one) and section 4.8: no promise against Shor's algorithm for X25519,
+Ed25519 or ECDSA P-256; symmetric AEAD keeps about 128 bits under Grover's algorithm; Argon2id
+keeps its memory cost; HPKE with hybrid or post-quantum KEMs is the migration path.
+
 ## [0.9.1] — 2026-11-29
 
 *No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after

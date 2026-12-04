@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.2 (2026-12-04) · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each
@@ -43,6 +43,7 @@ store's write counter; and which preset a password hash used.
 | T4 | Holder of a memory image | read a copy of the process's memory after the fact: a core dump, swap, a crash report |
 | T5 | Another unprivileged user or process on the machine | read and write where the file system lets it, look at other processes as far as the kernel lets it, observe timing |
 | T6 | Reader of the source code | read all of krypto, which is public, and every document that describes it |
+| T7 | Holder of a cryptographically relevant quantum computer (CRQC) — or anyone who recorded today's traffic and waits for one | run Shor's algorithm on recorded public-key operations; run Grover's algorithm on symmetric operations and password guesses |
 
 Outside the model, because nothing krypto does could hold against them:
 
@@ -200,6 +201,25 @@ The relaxed Ed25519 check accepts keys for which anyone can make signatures. Key
 gives no authentication: the caller authenticates the peer and binds both public keys into the
 derivation. Hex and base64 are for public values: their timing depends on the data, and they
 work in ordinary memory.
+
+### 4.8 Against a quantum-capable adversary (T7)
+
+- **Public-key primitives offer no security against T7.** Shor's algorithm breaks ECC and RSA
+  completely on a CRQC: X25519 key agreement and Ed25519/P-256 signatures are then no protection —
+  neither for public-key operations recorded now and decrypted later (harvest now, decrypt later),
+  nor for signatures whose validity must outlive the arrival of a CRQC. krypto makes no promise
+  against T7 for these primitives.
+- **Symmetric primitives keep half their strength.** Grover's algorithm gives a quadratic speedup:
+  AES-256-GCM, AEGIS-256 and XChaCha20-Poly1305 stand at about 128 bits of quantum security, and
+  SHA-256/HMAC-SHA256 at about 128 bits. That is far beyond any foreseeable capability, so the
+  at-rest formats (SPEC-blob, SPEC-secretstore) are not the urgent exposure.
+- **Password hashes keep their memory cost.** Argon2id's memory-hardness is not removed by Grover;
+  the per-guess cost stays dominated by the at least 64 MiB of memory (SPEC-keys), though a quantum
+  guesser still gets the quadratic speedup on the search.
+- **The migration path is HPKE with hybrid or post-quantum KEMs** (SPEC-hpke): DHKEM(X25519) today,
+  X-Wing (MLKEM768-X25519) and ML-KEM when this specification allows them, so one envelope format
+  carries the move to post-quantum. Post-quantum signatures (ML-DSA) are a separate decision, for
+  artifacts whose signatures must remain valid past a CRQC.
 
 ## 5. What is the caller's
 

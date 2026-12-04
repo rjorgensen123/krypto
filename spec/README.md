@@ -27,6 +27,7 @@ to understand a stored format; and **SPEC-answers** to know what an answer means
 | [SPEC-primitives](SPEC-primitives.md) | signatures, key agreement, hash, keyed hash, encodings, random bytes |
 | [SPEC-answers](SPEC-answers.md) | the answers krypto gives, and the limits on what it takes |
 | [SPEC-interfaces](SPEC-interfaces.md) | the library, the Python binding and the command-line tool |
+| [SPEC-hpke](SPEC-hpke.md) | HPKE (RFC 9180) base mode as a one-shot operation: the envelope to a public key, and the path to post-quantum KEMs (THREAT-MODEL §4.8) |
 
 SPEC-secretstore is settled. The other documents are first versions and are still being
 worked through.

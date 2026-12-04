@@ -73,7 +73,8 @@ at the same 32 bytes.
 **Key agreement authenticates no one.** The caller authenticates the peer's public key by its
 own means, and binds both public keys into the derivation, in the context or the salt. krypto
 gives the agreement and nothing on top of it; the format of a message sealed to a public key
-is the caller's.
+is the caller's, with one exception — HPKE (SPEC-hpke), which krypto provides as the
+post-quantum migration path.
 
 ## 4. Hash, keyed hash and comparison
 
