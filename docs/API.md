@@ -786,7 +786,7 @@ both public keys into the derivation, in the context or the salt.
 
 ---
 
-## `hpke` — HPKE (RFC 9180) base mode, one-shot *(new in the first version that carries hpke; not 0.9.x)*
+## `hpke` — HPKE (RFC 9180) base mode, one-shot *(new in 0.10.0)*
 
 ```rust
 pub const HPKE_KEM_ID: u16 = 0x0020;

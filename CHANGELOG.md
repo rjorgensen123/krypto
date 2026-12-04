@@ -4,7 +4,7 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0]
 
 ### Added — `spec/SPEC-hpke.md`: HPKE (RFC 9180) base mode as a one-shot operation *(2026-12-04)*
 

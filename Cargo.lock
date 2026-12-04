@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "krypto"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "aegis",
  "aes-gcm",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "krypto-py"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "krypto",
  "pyo3",

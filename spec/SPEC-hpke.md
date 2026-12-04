@@ -1,7 +1,6 @@
 # SPEC-hpke — HPKE (RFC 9180) as a one-shot operation, and the path to post-quantum
 
-**Spec version:** 0.1 (2026-12-04) · **Applies from:** the first krypto version that carries HPKE —
-not 0.9.x; it comes in its own version, this specification first
+**Spec version:** 0.1 (2026-12-04) · **Applies from:** krypto 0.10.0
 
 This document specifies HPKE (RFC 9180, "Hybrid Public Key Encryption") in **base mode** as a
 one-shot operation: seal to a recipient's public key, open with the recipient's private key.
