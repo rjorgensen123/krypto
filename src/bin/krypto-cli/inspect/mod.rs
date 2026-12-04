@@ -11,6 +11,10 @@
 
 use std::cell::Cell;
 
+use krypto::hpke::{
+    HPKE_AEAD_AES256GCM_ID, HPKE_ENC_LEN, HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_ID,
+    HPKE_KEM_XWING_ID, HPKE_TAG_LEN, HPKE_XWING_ENC_LEN,
+};
 use krypto::{base64, blob_key_id, hex};
 
 mod der;
@@ -23,8 +27,10 @@ mod text;
 /// What `inspect` found: a name and the facts about it. `changed` is set for a
 /// krypto blob whose header names a format version or an algorithm krypto does
 /// not know, or whose header is cut short (0.9.0), which is exit 3, as for
-/// `open`. `too_deep` is set where the depth limit kept `inspect` from
-/// unwrapping further, and the report says so (0.8.2).
+/// `open`, and for a krypto HPKE envelope whose body after `enc` is shorter
+/// than the tag, which is `Auth` at `hpke_open` (0.10.0). `too_deep` is set
+/// where the depth limit kept `inspect` from unwrapping further, and the report
+/// says so (0.8.2).
 pub struct Finding {
     pub what: String,
     pub facts: Vec<(&'static str, String)>,
@@ -131,7 +137,7 @@ pub fn inspect(input: &[u8]) -> Result<Finding, String> {
 
 fn inspect_at(input: &[u8], depth: u8) -> Finding {
     // Part 1: what krypto makes.
-    let ours = [blob, store, pkcs8_p256, der_ecdsa_signature];
+    let ours = [blob, hpke_envelope, store, pkcs8_p256, der_ecdsa_signature];
     if let Some(found) = ours.iter().find_map(|f| f(input)) {
         return found;
     }
@@ -314,6 +320,95 @@ fn blob(input: &[u8]) -> Option<Finding> {
             found
         }
     })
+}
+
+/// The KEMs an HPKE envelope can name: the id, the name and the length of
+/// `enc` (0.10.0).
+const HPKE_KEMS: [(u16, &str, usize); 2] = [
+    (
+        HPKE_KEM_XWING_ID,
+        "X-Wing (MLKEM768-X25519)",
+        HPKE_XWING_ENC_LEN,
+    ),
+    (HPKE_KEM_ID, "DHKEM(X25519, HKDF-SHA256)", HPKE_ENC_LEN),
+];
+
+/// The KDFs an HPKE envelope can name: the id and the name (0.10.0).
+const HPKE_KDFS: [(u16, &str); 1] = [(HPKE_KDF_ID, "HKDF-SHA256")];
+
+/// The AEADs an HPKE envelope can name: the id, the name and the length of the
+/// tag (0.10.0).
+const HPKE_AEADS: [(u16, &str, usize); 1] = [(HPKE_AEAD_AES256GCM_ID, "AES-256-GCM", HPKE_TAG_LEN)];
+
+/// An id of an HPKE envelope's header with its name, or as its number where
+/// this krypto does not know it (0.10.0).
+fn hpke_id(id: u16, name: Option<&str>) -> String {
+    match name {
+        Some(name) => format!("{name}, id {id:#06x}"),
+        None => format!("id {id:#06x}, unknown to this krypto"),
+    }
+}
+
+/// A krypto HPKE envelope, from `hpke::hpke_seal` (spec/SPEC-hpke.md §2): the
+/// 11-byte header, `enc`, then `ciphertext || tag`. The header's version and
+/// ids are shown, `enc`, the ciphertext and the tag only by their lengths. What
+/// is wrong is said, and the envelope is flagged changed where `hpke_open`
+/// answers `Auth` without a key, for a body after `enc` shorter than the tag;
+/// cut short of the header or of `enc`, or an unknown version or id, is
+/// `Format` there and is not flagged (0.10.0).
+fn hpke_envelope(input: &[u8]) -> Option<Finding> {
+    // The layout version: the only one krypto writes and reads.
+    const VERSION: u8 = 1;
+    if !input.starts_with(b"FAFH") {
+        return None;
+    }
+    let found = Finding::new("krypto HPKE envelope (krypto::hpke::hpke_seal)");
+    let cut_short = |have: usize, want: usize| format!("cut short: {have} of {want} bytes");
+    if input.len() < HPKE_HEADER_LEN {
+        return Some(found.fact("header", cut_short(input.len(), HPKE_HEADER_LEN)));
+    }
+    let (header, rest) = input.split_at(HPKE_HEADER_LEN);
+    let version = header[4];
+    let found = found.fact("format", version.to_string());
+    // A version this krypto does not know: its layout is not known either, so
+    // nothing past the version byte is read.
+    if version != VERSION {
+        return Some(found.fact("header", format!("unknown envelope version {version}")));
+    }
+    let id_at = |at: usize| u16::from_be_bytes([header[at], header[at + 1]]);
+    let (kem_id, kdf_id, aead_id) = (id_at(5), id_at(7), id_at(9));
+    let kem = HPKE_KEMS.iter().find(|(id, ..)| *id == kem_id);
+    let kdf = HPKE_KDFS.iter().find(|(id, _)| *id == kdf_id);
+    let aead = HPKE_AEADS.iter().find(|(id, ..)| *id == aead_id);
+    let found = found
+        .fact("kem", hpke_id(kem_id, kem.map(|(_, name, _)| *name)))
+        .fact("kdf", hpke_id(kdf_id, kdf.map(|(_, name)| *name)))
+        .fact("aead", hpke_id(aead_id, aead.map(|(_, name, _)| *name)));
+    // An id this krypto does not know: nothing past the header is read, as
+    // `hpke_open` reads no further, and the line of that id says so.
+    let (Some((_, _, enc_len)), Some(_), Some((_, _, tag_len))) = (kem, kdf, aead) else {
+        return Some(found);
+    };
+    let (enc_len, tag_len) = (*enc_len, *tag_len);
+    if rest.len() < enc_len {
+        return Some(found.fact("enc", cut_short(rest.len(), enc_len)));
+    }
+    let body = rest.len() - enc_len;
+    // A body shorter than the tag is a changed envelope: `Auth` at
+    // `hpke_open`, flagged changed here as a blob cut short of its header is.
+    if body < tag_len {
+        let mut found = found
+            .fact("enc", format!("{enc_len} bytes"))
+            .fact("tag", cut_short(body, tag_len));
+        found.changed = true;
+        return Some(found);
+    }
+    Some(
+        found
+            .fact("enc", format!("{enc_len} bytes"))
+            .fact("ciphertext", format!("{} bytes", body - tag_len))
+            .fact("tag", format!("{tag_len} bytes")),
+    )
 }
 
 /// E2: a store file, from `SecretStore`. The version byte at offset 4 picks

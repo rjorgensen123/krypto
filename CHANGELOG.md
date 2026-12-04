@@ -56,6 +56,12 @@ a caller can hold to one algorithm. Sealing now refuses an X-Wing key whose X255
 non-contributory, such as a key of all zeros, and an envelope too long for its KEM is refused before
 anything is decrypted.
 
+### Added — `krypto-cli inspect` recognises an HPKE envelope *(2026-12-05)*
+
+`inspect` tells an HPKE envelope by its magic and shows its format version, its KEM, KDF and AEAD
+by name and id, and the lengths of `enc`, the ciphertext and the tag. A body shorter than the tag
+is exit 3, where `hpke_open` would answer `Auth`; other faults are named in the report.
+
 ## [0.9.1] — 2026-11-29
 
 *No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after

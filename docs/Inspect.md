@@ -25,15 +25,19 @@ told apart: encrypted data, compressed data and key material all look the same.
 
 The exit code is `0` when it has said what something is, also `not recognized`; `3` for a krypto
 blob whose header names a format version or an algorithm krypto does not know, *(0.9.0)* for one
-that starts with `FAFN` but is cut short of its 54-byte header, as for `open`, and *(0.9.0)* for a
-version 2 store file cut short of its 109-byte header; `1` when stdin cannot be read or stdout
-cannot be written, as when the reader of a pipe is gone, or *(0.9.0)* when a DER structure it reads
-or an OpenPGP input holds more than 4096 elements; and `2` when stdin is more than 64 MiB, or
-for a wrong call: `inspect` takes no arguments, apart from `--help` and `-h`, which print the help.
-Other changes to a blob still give a report and exit `0`; it takes `open`, with the key, to find
-them. A store file of a version krypto does not know, and a version 1 store file cut short of its
-37-byte header, are reported with exit `0`: `SecretStore::open` answers `Format` for them, not
-`Auth`. `inspect` reads a store file with its own reader, not the library's.
+that starts with `FAFN` but is cut short of its 54-byte header, as for `open`, *(0.9.0)* for a
+version 2 store file cut short of its 109-byte header, and *(0.10.0)* for a krypto HPKE envelope
+whose body after `enc` is shorter than the tag, as for `hpke_open`; `1` when stdin cannot be read
+or stdout cannot be written, as when the reader of a pipe is gone, or *(0.9.0)* when a DER
+structure it reads or an OpenPGP input holds more than 4096 elements; and `2` when stdin is more
+than 64 MiB, or for a wrong call: `inspect` takes no arguments, apart from `--help` and `-h`, which
+print the help. Other changes to a blob or to an HPKE envelope still give a report and exit `0`;
+it takes `open` or `hpke_open`, with the key, to find them. A store file of a version krypto does
+not know, and a version 1 store file cut short of its 37-byte header, are reported with exit `0`:
+`SecretStore::open` answers `Format` for them, not `Auth`. `inspect` reads a store file with its
+own reader, not the library's. *(0.10.0)* An HPKE envelope cut short of its 11-byte header or of
+its `enc`, or whose header names a version or an id krypto does not know, is reported with exit
+`0`, and the report says which: `hpke_open` answers `Format` for them, not `Auth`.
 
 The report shows only printable ASCII. Any other character, such as a control character or a letter
 outside ASCII in a label or a name taken from the input, is left out, and the line ends with how
@@ -50,13 +54,15 @@ the private keys in them are made only for the tests, protect nothing and must n
 
 ## Part 1: what krypto makes
 
-Tested, against what the crate makes: the krypto blob, the store file and the password hash. The
-ECDSA P-256 private key is tested with a key made by `openssl`. The blob and the store file are
-specified in [SPEC-blob](../spec/SPEC-blob.md) and [SPEC-secretstore](../spec/SPEC-secretstore.md).
+Tested, against what the crate makes: the krypto blob, the HPKE envelope *(0.10.0)*, the store file
+and the password hash. The ECDSA P-256 private key is tested with a key made by `openssl`. The
+blob, the HPKE envelope and the store file are specified in [SPEC-blob](../spec/SPEC-blob.md),
+[SPEC-hpke](../spec/SPEC-hpke.md) and [SPEC-secretstore](../spec/SPEC-secretstore.md).
 
 | Format | Recognized by | What `inspect` tells |
 |---|---|---|
 | krypto blob, from `seal` | `FAFN` | the format version, the algorithm (AEGIS-256, XChaCha20-Poly1305 or AES-256-GCM), the key id and the length |
+| HPKE envelope, from `hpke::hpke_seal` *(0.10.0)* | `FAFH` | the format version; the KEM (X-Wing or DHKEM(X25519, HKDF-SHA256)), the KDF (HKDF-SHA256) and the AEAD (AES-256-GCM), each by name and id, and an id krypto does not know by its number; the lengths of `enc`, the ciphertext and the tag. No byte of `enc`, the ciphertext or the tag is shown |
 | Store file, from `SecretStore` | `FST1` | the format version (1 or 2), the key id, the number of entries, their names (at most 20, then how many more) and the algorithm of their blobs; *(0.9.0)* in a version 2 file also the write counter. The key-check and the container MAC of a v2 file are not verified, and the MAC is shown as present, not verified — verifying them needs the master key, which `inspect` never takes |
 | Password hash, from `password::hash` | `$argon2id$` | the Argon2id version, memory, iterations and lanes, and which krypto preset they are |
 | ECDSA P-256 private key | PKCS#8 DER with the OIDs for EC and P-256 | that it is one; the key is not shown |

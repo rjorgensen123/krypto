@@ -219,6 +219,96 @@ fn inspect_of_a_blob_cut_short_in_its_header_is_exit_3() {
     }
 }
 
+/// An HPKE envelope of a five-byte plaintext, sealed by the library to a new
+/// key pair of `kem`.
+fn hpke_envelope(kem: krypto::hpke::Kem) -> Vec<u8> {
+    let (_, public) = krypto::hpke::hpke_kem_keypair_with(kem).unwrap();
+    let plaintext = SecretBuf::from_vec(b"hello".to_vec()).unwrap();
+    krypto::hpke::hpke_seal(&public, b"krypto-cli/test", b"", &plaintext).unwrap()
+}
+
+/// `inspect` tells a krypto HPKE envelope by its header (0.10.0): the version,
+/// the KEM, KDF and AEAD by name and id, and the lengths of `enc`, the
+/// ciphertext and the tag, for an envelope of each KEM; nothing else is shown.
+#[test]
+fn inspect_tells_an_hpke_envelope_of_each_kem() {
+    let tail = "  kdf         HKDF-SHA256, id 0x0001\n  \
+                aead        AES-256-GCM, id 0x0002";
+    let lengths = "  ciphertext  5 bytes\n  tag         16 bytes";
+    for (kem, kem_line, enc) in [
+        (
+            krypto::hpke::Kem::XWing,
+            "X-Wing (MLKEM768-X25519), id 0x647a",
+            1120,
+        ),
+        (
+            krypto::hpke::Kem::X25519,
+            "DHKEM(X25519, HKDF-SHA256), id 0x0020",
+            32,
+        ),
+    ] {
+        let out = run(&["inspect"], &hpke_envelope(kem));
+        let want = format!(
+            "krypto HPKE envelope (krypto::hpke::hpke_seal)\n  format      1\n  \
+             kem         {kem_line}\n{tail}\n  enc         {enc} bytes\n{lengths}"
+        );
+        assert_eq!((out.code, text(&out)), (0, want), "{}", out.stderr);
+    }
+}
+
+/// `inspect` reports an HPKE envelope cut short in its header, in `enc` or in
+/// its tag, or whose header names a version or an id this krypto does not
+/// know, as such (0.10.0); an unknown id is shown as its number. The exit code
+/// follows `hpke_open`: 3, with the message `inspect` gives for a blob, for a
+/// tag cut short, which is `Auth` there; 0 for the rest, which are `Format`.
+#[test]
+fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
+    // 11 bytes of header, 32 of `enc`, 5 of ciphertext and 16 of tag.
+    let envelope = hpke_envelope(krypto::hpke::Kem::X25519);
+    let with = |at: usize, value: u8| {
+        let mut changed = envelope.clone();
+        changed[at] = value;
+        changed
+    };
+    // A blob cut short of its header: exit 3, and the message for a blob.
+    let blob = run(&["inspect"], b"FAFN");
+    assert_eq!(blob.code, 3, "{}", blob.stderr);
+    for (input, holds, code) in [
+        (
+            envelope[..7].to_vec(),
+            "header      cut short: 7 of 11 bytes",
+            0,
+        ),
+        (
+            envelope[..20].to_vec(),
+            "enc         cut short: 9 of 32 bytes",
+            0,
+        ),
+        (
+            envelope[..53].to_vec(),
+            "tag         cut short: 10 of 16 bytes",
+            3,
+        ),
+        (with(4, 2), "header      unknown envelope version 2", 0),
+        (
+            with(6, 0x21),
+            "kem         id 0x0021, unknown to this krypto",
+            0,
+        ),
+    ] {
+        let out = run(&["inspect"], &input);
+        let r = text(&out);
+        assert_eq!(out.code, code, "{holds}: {r}");
+        assert!(
+            r.starts_with("krypto HPKE envelope") && r.lines().any(|l| l.trim_start() == holds),
+            "no {holds}: {r}"
+        );
+        if code == 3 {
+            assert_eq!(out.stderr, blob.stderr, "{holds}");
+        }
+    }
+}
+
 /// One entry of a store file, in the encoding v1 and v2 share: the name and a
 /// FAFN blob sealed as the store seals it (the entry context is frozen at v1).
 fn store_entry(
