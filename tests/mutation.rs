@@ -151,7 +151,11 @@ fn no_broken_input_makes_krypto_panic() {
     // One valid envelope (to Alice's public key, so `alice` can open it) as the
     // mutation target's starting input.
     let alice_pub = unhex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
-    let hpke_envelopes = vec![hpke::hpke_seal(&alice_pub, b"ctx", b"aad", b"sample").unwrap()];
+    let mut hpke_envelopes = vec![hpke::hpke_seal(&alice_pub, b"ctx", b"aad", b"sample").unwrap()];
+    // One X-Wing envelope too, so the variable-length parse and the ML-KEM
+    // decap are fuzzed as well.
+    let (_, xw_pub) = hpke::hpke_kem_keypair().unwrap();
+    hpke_envelopes.push(hpke::hpke_seal(&xw_pub, b"ctx", b"aad", b"sample").unwrap());
     let master_bytes = vec![(0u8..32).collect()];
     // The rounds follow what a call costs in a debug build, about 2.5 s in all.
     // `password::verify` runs Argon2 (64 MiB or more) whenever its broken input

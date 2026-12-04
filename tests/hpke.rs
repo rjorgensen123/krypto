@@ -3,8 +3,9 @@
 
 use krypto::exchange::x25519_keypair;
 use krypto::hpke::{
-    hpke_open, hpke_seal, HPKE_AEAD_AES128GCM_ID, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN,
-    HPKE_KDF_ID, HPKE_KEM_ID, HPKE_NONCE_LEN, MAX_HPKE_ENVELOPE_BYTES,
+    hpke_kem_keypair, hpke_open, hpke_seal, HPKE_AEAD_AES128GCM_ID, HPKE_AEAD_AES256GCM_ID,
+    HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_ID, HPKE_KEM_XWING_ID, HPKE_NONCE_LEN,
+    HPKE_XWING_ENC_LEN, HPKE_XWING_PUBLIC_LEN, MAX_HPKE_ENVELOPE_BYTES,
 };
 use krypto::{hex, Error, SecretBuf};
 
@@ -169,7 +170,86 @@ fn hpke_seal_input_limits() {
 
 #[test]
 fn hpke_header_layout() {
-    // 2 + 2 + 2 + 32 (enc) + 12 (nonce) = 50.
+    // 2 + 2 + 2 + 32 (enc) + 12 (nonce) = 50 for the X25519 KEM.
     assert_eq!(HPKE_HEADER_LEN, 50);
     assert_eq!(HPKE_NONCE_LEN, 12);
+    assert_eq!(HPKE_XWING_PUBLIC_LEN, 1216);
+    assert_eq!(HPKE_XWING_ENC_LEN, 1120);
+}
+
+/// X-Wing (the post-quantum hybrid) is what `hpke_seal` writes for an X-Wing
+/// public key, and what `hpke_open` reads back from the envelope's `kem_id`.
+#[test]
+fn hpke_xwing_roundtrip() {
+    let (secret, public) = hpke_kem_keypair().unwrap();
+    assert_eq!(public.len(), HPKE_XWING_PUBLIC_LEN);
+    let info = b"nettls/envelope/v1";
+    let aad = b"peer=node-2";
+    let msg = b"post-quantum envelope";
+
+    let envelope = hpke_seal(&public, info, aad, msg).unwrap();
+    assert_eq!(&envelope[0..2], &HPKE_KEM_XWING_ID.to_be_bytes());
+    assert_eq!(&envelope[2..4], &HPKE_KDF_ID.to_be_bytes());
+    assert_eq!(&envelope[4..6], &HPKE_AEAD_AES256GCM_ID.to_be_bytes());
+    // 6 (ids) + 1120 (enc) + 12 (nonce) + msg + 16 (tag).
+    assert_eq!(
+        envelope.len(),
+        6 + HPKE_XWING_ENC_LEN + HPKE_NONCE_LEN + msg.len() + 16
+    );
+
+    let pt = hpke_open(&secret, info, aad, &envelope).unwrap();
+    pt.expose(|p| assert_eq!(p, msg));
+
+    // Tampered body or enc → Auth.
+    let mut bad = envelope.clone();
+    bad[envelope.len() - 1] ^= 1;
+    assert!(matches!(
+        hpke_open(&secret, info, aad, &bad),
+        Err(Error::Auth)
+    ));
+    let mut bad_enc = envelope.clone();
+    bad_enc[6] ^= 1;
+    assert!(matches!(
+        hpke_open(&secret, info, aad, &bad_enc),
+        Err(Error::Auth)
+    ));
+    // Wrong info → Auth.
+    assert!(matches!(
+        hpke_open(&secret, b"other", aad, &envelope),
+        Err(Error::Auth)
+    ));
+}
+
+/// Cross-generation: an X25519 recipient key still seals as kem_id 0x0020, and
+/// an X-Wing envelope does not open under an X25519 key and vice versa.
+#[test]
+fn hpke_kem_is_chosen_by_key_and_read_from_envelope() {
+    let (xw_secret, xw_public) = hpke_kem_keypair().unwrap();
+    let (x_secret, x_public) = x25519_keypair().unwrap();
+    let info = b"ctx";
+
+    let env_x = hpke_seal(&x_public, info, b"", b"m").unwrap();
+    assert_eq!(&env_x[0..2], &HPKE_KEM_ID.to_be_bytes());
+    let env_w = hpke_seal(&xw_public, info, b"", b"m").unwrap();
+    assert_eq!(&env_w[0..2], &HPKE_KEM_XWING_ID.to_be_bytes());
+
+    // Each opens under its own key only; a wrong key fails the tag/nonce
+    // check (Auth) — a KEM decapsulation itself never errors (implicit
+    // rejection), so a cross-KEM open is Auth, not Format.
+    assert!(hpke_open(&x_secret, info, b"", &env_x).is_ok());
+    assert!(hpke_open(&xw_secret, info, b"", &env_w).is_ok());
+    assert!(matches!(
+        hpke_open(&x_secret, info, b"", &env_w),
+        Err(Error::Auth)
+    ));
+    assert!(matches!(
+        hpke_open(&xw_secret, info, b"", &env_x),
+        Err(Error::Auth)
+    ));
+
+    // A recipient key of neither length → Format at seal.
+    assert!(matches!(
+        hpke_seal(&[0u8; 100], info, b"", b"m"),
+        Err(Error::Format(_))
+    ));
 }

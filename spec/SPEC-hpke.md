@@ -19,12 +19,13 @@ public sources, which are listed under References.
 One-shot base-mode HPKE, assembled from primitives the crate already wraps — no new cryptography
 of the crate's own:
 
-- **KEM:** the key encapsulation, identified by its IANA HPKE codepoint. Initially
-  DHKEM(X25519, HKDF-SHA256). The KEM is a registry entry, not a constant, so post-quantum KEMs
-  can be added later without changing the envelope: ML-KEM-512/768/1024 and the hybrids
-  MLKEM768-X25519 ("X-Wing") and MLKEM768-P256 are registered in the IANA HPKE registry. A hybrid
-  KEM is preferred over a pure post-quantum one: the classical part stands if the post-quantum
-  part fails, and vice versa.
+- **KEM:** the key encapsulation, identified by its IANA HPKE codepoint. Two are offered:
+  X-Wing (MLKEM768-X25519, 0x647A) — the post-quantum hybrid, written when the recipient's
+  public key is an X-Wing key — and DHKEM(X25519, HKDF-SHA256) (0x0020), written for a 32-byte
+  X25519 key and still read. The KEM is a registry entry, not a constant, so further KEMs
+  (ML-KEM-512/768/1024, MLKEM768-P256) can be added later without changing the envelope. A
+  hybrid KEM is preferred over a pure post-quantum one: the classical part stands if the
+  post-quantum part fails, and vice versa.
 - **KDF:** HKDF-SHA256, used as RFC 9180 requires — Extract and Expand as separate steps with
   the RFC's labels, not as a single combined derivation.
 - **AEAD:** only the AEADs registered for HPKE in the IANA registry: AES-128-GCM, AES-256-GCM and
@@ -46,9 +47,14 @@ kem_id (2) | kdf_id (2) | aead_id (2) | enc | base_nonce | ciphertext || tag
 ```
 
 - `kem_id`, `kdf_id`, `aead_id` are the IANA HPKE codepoints, big-endian; `enc`, `base_nonce` and
-  `ciphertext || tag` are exactly RFC 9180's one-shot output for the named suites.
+  `ciphertext || tag` are exactly RFC 9180's one-shot output for the named suites. The length of
+  `enc` follows the KEM named by `kem_id` (32 bytes for X25519, 1120 for X-Wing).
 - The algorithm ids are part of the HPKE `suite_id` and are bound into the key schedule: an
   envelope never opens under different ids than it was sealed with.
+- **Write with the newest algorithm, read whatever the data names.** The id travels with the
+  envelope, so a reader can jump from any generation straight to the current one — the caller
+  never has to migrate or notice. An id the reader does not know is a hard failure, never a
+  guess.
 - `info` (RFC 9180) is the caller's binding of the envelope to its purpose, bounded like every
   input (a `MAX_*` limit, stated in the API document).
 - Plaintext limit: the same maximum as blobs. An envelope longer than the limit plus header and
@@ -75,13 +81,14 @@ kem_id (2) | kdf_id (2) | aead_id (2) | enc | base_nonce | ciphertext || tag
 
 ## 4. Post-quantum and the threat model
 
-- With DHKEM(X25519) as the KEM, an envelope is readable by a CRQC holder who recorded it —
-  harvest now, decrypt later (THREAT-MODEL §4.8, T7). The KEM id in the header says which KEM
-  was used; readers take the KEM from the header and fail hard on one they do not know, never
-  silently.
-- Adding X-Wing or ML-KEM later is a new `kem_id` beside the classical one, not a format change:
-  old envelopes stay readable, new ones are post-quantum. This is the whole reason the format is
-  standard and the KEM is a registry, not a constant.
+- With DHKEM(X25519) (0x0020) as the KEM, an envelope is readable by a CRQC holder who
+  recorded it — harvest now, decrypt later (THREAT-MODEL §4.8, T7). X-Wing envelopes (0x647A)
+  are not: the ML-KEM part stands against a CRQC, and the X25519 part stands if ML-KEM fails.
+  The KEM id in the header says which KEM was used; readers take the KEM from the header and
+  fail hard on one they do not know, never silently.
+- Adding ML-KEM or another hybrid later is a new `kem_id` beside 0x0020 and 0x647A, not a
+  format change: old envelopes stay readable, new ones use the newer KEM. This is the whole
+  reason the format is standard and the KEM is a registry, not a constant.
 - Post-quantum **signatures** (ML-DSA, FIPS 204) are a separate decision and out of scope here;
   they matter for artifacts whose signatures must outlive a CRQC, not for envelopes.
 

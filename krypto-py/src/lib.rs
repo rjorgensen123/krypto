@@ -799,6 +799,12 @@ fn x25519_shared(secret: &SecretBuf, peer_public: &[u8]) -> PyResult<SecretBuf> 
 }
 
 #[pyfunction]
+fn hpke_kem_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
+    let (s, p) = krypto::hpke::hpke_kem_keypair().map_err(err)?;
+    Ok(keypair(py, (s, p)))
+}
+
+#[pyfunction]
 fn hpke_seal(
     recipient_public: &[u8],
     info: &[u8],
@@ -976,6 +982,7 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     })?;
     submodule(m, "hpke", |s| {
         s.add("HPKE_KEM_ID", krypto::hpke::HPKE_KEM_ID)?;
+        s.add("HPKE_KEM_XWING_ID", krypto::hpke::HPKE_KEM_XWING_ID)?;
         s.add("HPKE_KDF_ID", krypto::hpke::HPKE_KDF_ID)?;
         s.add(
             "HPKE_AEAD_AES128GCM_ID",
@@ -986,6 +993,9 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
             krypto::hpke::HPKE_AEAD_AES256GCM_ID,
         )?;
         s.add("HPKE_ENC_LEN", krypto::hpke::HPKE_ENC_LEN)?;
+        s.add("HPKE_XWING_ENC_LEN", krypto::hpke::HPKE_XWING_ENC_LEN)?;
+        s.add("HPKE_XWING_PUBLIC_LEN", krypto::hpke::HPKE_XWING_PUBLIC_LEN)?;
+        s.add("HPKE_XWING_SECRET_LEN", krypto::hpke::HPKE_XWING_SECRET_LEN)?;
         s.add("HPKE_NONCE_LEN", krypto::hpke::HPKE_NONCE_LEN)?;
         s.add("HPKE_TAG_LEN", krypto::hpke::HPKE_TAG_LEN)?;
         s.add("HPKE_HEADER_LEN", krypto::hpke::HPKE_HEADER_LEN)?;
@@ -993,6 +1003,7 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
             "MAX_HPKE_ENVELOPE_BYTES",
             krypto::hpke::MAX_HPKE_ENVELOPE_BYTES,
         )?;
+        s.add_function(wrap_pyfunction!(hpke_kem_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_seal, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_open, s)?)
     })?;

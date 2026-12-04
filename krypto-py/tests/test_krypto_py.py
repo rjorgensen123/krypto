@@ -418,6 +418,14 @@ def test_hpke_seal_open():
         hpke.hpke_open(secret, b"test/hpke", b"aad", envelope[:10])
 
 
+def test_hpke_xwing_roundtrip():
+    secret, public = hpke.hpke_kem_keypair()
+    assert len(public) == hpke.HPKE_XWING_PUBLIC_LEN
+    envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", b"pq message")
+    assert envelope[:2] == hpke.HPKE_KEM_XWING_ID.to_bytes(2, "big")
+    assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"pq message"
+
+
 def test_ed25519_verify_and_verify_relaxed():
     """Both Ed25519 verifiers take a normal signature (0.8.2)."""
     assert callable(sign.ed25519_verify_relaxed)

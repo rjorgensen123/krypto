@@ -15,12 +15,15 @@ hybrid beside it later); the AEAD is one of the IANA-registered HPKE AEADs, defa
 
 ### Added — `hpke` module: HPKE (RFC 9180) base mode, one-shot *(2026-12-04)*
 
-`hpke::hpke_seal` seals a message to a recipient's X25519 public key and `hpke::hpke_open` opens
-the envelope with the recipient's private key, per `spec/SPEC-hpke.md`. The envelope is
+`hpke::hpke_seal` seals a message to a recipient's public key and `hpke::hpke_open` opens the
+envelope with the recipient's private key, per `spec/SPEC-hpke.md`. The envelope is
 self-describing: `kem_id | kdf_id | aead_id | enc | base_nonce | ciphertext || tag`.
-`hpke_seal` writes AES-256-GCM; `hpke_open` also accepts AES-128-GCM, so the RFC 9180 test
-vectors verify. Tested against RFC 9180 Appendix A.1.1 (private keys as corrected by erratum
-7121). The same functions are in the Python binding as `krypto_py.hpke`.
+`hpke_kem_keypair` makes an X-Wing (MLKEM768-X25519) keypair; sealing to a 1216-byte X-Wing
+key writes the post-quantum hybrid KEM (0x647A), sealing to a 32-byte X25519 key writes
+DHKEM(X25519) (0x0020), and `hpke_open` reads either from the header. AEAD: AES-256-GCM
+written, AES-128-GCM also accepted, so the RFC 9180 test vectors verify. Tested against
+RFC 9180 Appendix A.1.1 (private keys as corrected by erratum 7121). The same functions are
+in the Python binding as `krypto_py.hpke`.
 
 ### Changed — `spec/THREAT-MODEL.md` v0.2: the quantum adversary *(2026-12-04)*
 

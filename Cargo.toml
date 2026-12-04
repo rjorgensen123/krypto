@@ -41,6 +41,7 @@ subtle = "2"
 ed25519-dalek = "3"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
+x-wing = { version = "0.1.1", features = ["getrandom", "zeroize"] }
 
 # argon2 in debug builds is painfully slow (the High preset costs ~30 s per
 # hash); optimize just that dependency so `cargo test` stays usable. Release

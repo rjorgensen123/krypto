@@ -90,6 +90,13 @@ the associated data if one was used, since a blob does not record that. What sto
 depends on never changes; a new need gets a new version beside the old, and readers are
 updated before writers.
 
+**Write with the newest, read what the data says.** This is the rule for every algorithm
+change, in every format: writers always use the newest algorithm krypto offers; readers take
+the algorithm id from the data itself and open whatever they know — so a reader can jump from
+any older generation straight to the current one, and the caller never migrates data or
+notices. An id the reader does not know is a hard failure, never a guess or a fallback to
+something weaker.
+
 **Nothing secret in the source.** No key, salt or other value that protects data is in the
 code; such values come from outside or are drawn at random where they are used.
 
