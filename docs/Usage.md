@@ -389,6 +389,24 @@ general layer.
 
 ---
 
+## Older algorithms and versions
+
+krypto reads what krypto has written, and you do nothing for it: a blob says which algorithm
+sealed it and a store file says which format version it has, and opening goes by that.
+
+Writing with an older one is a choice you make yourself, from what krypto offers. Every `seal`
+names its algorithm from `Alg`. A new store is version 2; version 1 for a new store is named
+with `SecretStore::open_with_version`.
+
+What exists keeps what it was made with until you upgrade it. A version 1 store stays version 1
+through every write until you call `upgrade`. A blob stays as it was sealed; to move it to
+another algorithm, open it and seal it again. Nothing is upgraded behind your back.
+
+Two things from earlier versions do not open; they are listed under
+[Maturity](Home.md#maturity).
+
+---
+
 ## Passwords
 
 There are **two completely different jobs** here, and mixing them up is the most common mistake.

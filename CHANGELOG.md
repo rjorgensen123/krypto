@@ -32,6 +32,14 @@ traffic waiting for one) and section 4.8: no promise against Shor's algorithm fo
 Ed25519 or ECDSA P-256; symmetric AEAD keeps about 128 bits under Grover's algorithm; Argon2id
 keeps its memory cost; HPKE with hybrid or post-quantum KEMs is the migration path.
 
+### Changed — the HPKE specification follows RFC 9180; older algorithms stay readable *(2026-12-04)*
+
+`spec/SPEC-hpke.md` is corrected against RFC 9180 and the IANA registry: the envelope carries no
+nonce, starts with krypto's own magic and format version, and uses AES-256-GCM only. An algorithm
+krypto has written stays readable, and writing with an older one is the caller's choice by name;
+`spec/SPEC-krypto.md` and the documents now say this as one rule. `spec/THREAT-MODEL.md` §4.8
+follows its sources more closely.
+
 ## [0.9.1] — 2026-11-29
 
 *No change in krypto's own code. The lock file has `curve25519-dalek` 5.1.0, after

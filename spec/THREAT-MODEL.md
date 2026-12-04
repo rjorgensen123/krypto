@@ -204,22 +204,32 @@ work in ordinary memory.
 
 ### 4.8 Against a quantum-capable adversary (T7)
 
-- **Public-key primitives offer no security against T7.** Shor's algorithm breaks ECC and RSA
-  completely on a CRQC: X25519 key agreement and Ed25519/P-256 signatures are then no protection —
-  neither for public-key operations recorded now and decrypted later (harvest now, decrypt later),
-  nor for signatures whose validity must outlive the arrival of a CRQC. krypto makes no promise
-  against T7 for these primitives.
-- **Symmetric primitives keep half their strength.** Grover's algorithm gives a quadratic speedup:
-  AES-256-GCM, AEGIS-256 and XChaCha20-Poly1305 stand at about 128 bits of quantum security, and
-  SHA-256/HMAC-SHA256 at about 128 bits. That is far beyond any foreseeable capability, so the
-  at-rest formats (SPEC-blob, SPEC-secretstore) are not the urgent exposure.
-- **Password hashes keep their memory cost.** Argon2id's memory-hardness is not removed by Grover;
-  the per-guess cost stays dominated by the at least 64 MiB of memory (SPEC-keys), though a quantum
-  guesser still gets the quadratic speedup on the search.
-- **The migration path is HPKE with hybrid or post-quantum KEMs** (SPEC-hpke): DHKEM(X25519) today,
-  X-Wing (MLKEM768-X25519) and ML-KEM when this specification allows them, so one envelope format
-  carries the move to post-quantum. Post-quantum signatures (ML-DSA) are a separate decision, for
-  artifacts whose signatures must remain valid past a CRQC.
+- **The elliptic-curve primitives offer no security against T7.** Shor's algorithm solves the
+  problems that elliptic-curve cryptography and RSA rest on. On a CRQC X25519 key agreement and
+  Ed25519 and ECDSA P-256 signatures are then no protection: a key agreement recorded today can
+  be attacked later (harvest now, decrypt later), and a signature gives no assurance from the
+  day a CRQC exists. krypto makes no promise against T7 for these primitives.
+- **Symmetric primitives are not the urgent exposure.** Grover's algorithm gives at most a
+  quadratic speedup on a search for a key. Counted at face value that leaves a 256-bit key with
+  about 128 bits, and the real advantage is smaller, because the steps of Grover's algorithm
+  must run one after another (NIST's Post-Quantum Cryptography FAQ). This holds for the 256-bit
+  keys of AES-256-GCM, AEGIS-256 and XChaCha20-Poly1305, for HMAC-SHA256 under a key of that
+  size, and for finding a preimage of SHA-256. No quantum attack is known that makes any of
+  them practical to break, so the at-rest formats (SPEC-blob, SPEC-secretstore) are not the
+  urgent exposure.
+- **Passwords.** Grover's algorithm also applies to guessing a password: counted at face value,
+  quadratically fewer guesses. Each guess still has to compute Argon2id with its memory
+  (SPEC-keys), but krypto rests on no published analysis of what that costs a quantum guesser
+  for Argon2id, and makes no claim about it.
+- **The migration path is HPKE with a hybrid KEM** (SPEC-hpke): X-Wing, which combines
+  ML-KEM-768 with X25519, for a recipient with an X-Wing key; DHKEM(X25519) is still written
+  for an X25519 key and read, with no protection against T7. X-Wing is specified to be secure
+  if SHA-3 is secure and either of its two parts is; if only X25519 holds, that is against an
+  adversary without a CRQC. Further KEMs come in as new ids in the same envelope. Sealing an
+  older envelope again to an X-Wing key protects the copy that is kept from then on; a copy
+  someone has already recorded is as exposed as it was.
+  Post-quantum signatures (ML-DSA) are a separate decision, for artifacts whose signatures must
+  remain valid past a CRQC.
 
 ## 5. What is the caller's
 
@@ -296,6 +306,9 @@ Outside krypto:
 - The algorithms and their defining documents, listed in `spec/SPEC-blob.md`,
   `spec/SPEC-keys.md` and `spec/SPEC-primitives.md`; RFC 10032 — AEGIS-256
 - NIST SP 800-38D, section 8.3 — the limit on blobs per key with AES-256-GCM
+- NIST IR 8547 — the public-key algorithms that are vulnerable to a quantum computer; NIST's
+  Post-Quantum Cryptography FAQ — Grover's algorithm and symmetric keys; the documents for
+  HPKE and X-Wing are listed in `spec/SPEC-hpke.md`
 - Linux manual pages: core(5), prctl(2), getrandom(2), random(4), flock(2)
 
 ## 9. Revision history

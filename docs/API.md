@@ -15,7 +15,7 @@ Everything that can fail returns `Result<_, Error>`. The crate does not panic on
 
 **This document is the contract** for the surface: every public type and function, and what each
 answers in every case. It ships with the module. Why krypto is built as it is, what it protects
-against, and its stored formats are in the [specification](../spec/README.md). Two rules bind
+against, and its stored formats are in the [specification](../spec/README.md). Three rules bind
 whoever *changes* the surface:
 
 - **Verify input and output.** Input is validated (type, range, character set and length —
@@ -30,6 +30,13 @@ whoever *changes* the surface:
   the consumer), *(0.8.0)* Python through the same values and one exception per `Error` variant. No
   error path carries key material or plaintext. An answer not written here is a gap in the contract
   and should be reported — not interpreted.
+- **What has been written stays readable.** An algorithm or a format version krypto has written
+  is read from then on, by what the data names, without the caller choosing anything. What is
+  written is the caller's choice where krypto offers one: every `seal` names its algorithm, and
+  a new store is version 2 unless version 1 is named with `SecretStore::open_with_version`.
+  Existing data keeps what it was made with until the caller
+  upgrades it. An algorithm or version is never taken out of reading; the two exceptions from
+  earlier versions are in [Home](Home.md#maturity).
 
 ---
 

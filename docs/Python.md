@@ -206,6 +206,9 @@ old_store = old_store.upgrade()                                                 
 krypto.SecretStore.key_id_from_file("/data/secrets")                                 # the key_id the file says it has, not authenticated
 ```
 
+Older data is read as it is, and written only by your choice, as in Rust: see
+[Older algorithms and versions](Usage.md#older-algorithms-and-versions).
+
 Writes keep the file's version. An open that names a version accepts only a file of that version;
 `open` cannot tell a v1 file from a v2 file that has been made into one, so if you rely on what v2
 adds, name version 2. `upgrade` verifies every entry first (any failure leaves the file untouched,

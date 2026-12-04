@@ -56,6 +56,13 @@ logs. Guard: `every_error_says_what_went_wrong_and_nothing_secret`.
 are derived with cannot change, because stored data depends on them. A new need gets a new
 version beside the old one. Guard: `files_made_once_still_open`.
 
+**What has been written stays readable.** An algorithm or a format version that stored data
+names is never taken out of reading. A change that adds an algorithm adds it to the list for its
+kind (`Alg` in `src/aead.rs` for the blob's ciphers) together with the code that seals and opens
+with it; opening goes by the id in the data. A change that retires one changes how it is
+offered — the default, offered by name, or read only — and leaves its reading in place. The rule
+is in `spec/SPEC-krypto.md`.
+
 **The specification comes first.** The specification is in `spec/`. A change to a stored format,
 or to anything else it settles, is settled there before the code is written. A specification
 gives direction, structure and rules, not names or code: whoever writes the code chooses inside

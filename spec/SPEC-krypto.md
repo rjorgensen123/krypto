@@ -90,12 +90,29 @@ the associated data if one was used, since a blob does not record that. What sto
 depends on never changes; a new need gets a new version beside the old, and readers are
 updated before writers.
 
-**Write with the newest, read what the data says.** This is the rule for every algorithm
-change, in every format: writers always use the newest algorithm krypto offers; readers take
-the algorithm id from the data itself and open whatever they know — so a reader can jump from
-any older generation straight to the current one, and the caller never migrates data or
-notices. An id the reader does not know is a hard failure, never a guess or a fallback to
-something weaker.
+**Read what the data says; write the newest by default.** Stored data names its format
+version and algorithm, and a reader takes them from the data, so what was written under an
+older choice still opens. A version or an id the reader does not know is a hard failure, never
+a guess or a fallback to something weaker. What is new is written with the newest krypto
+offers. What exists keeps what it was made with until the caller upgrades it, with an operation
+made for that; the caller does not have to say from what or to what. Beside the default there
+is an operation that names the version or the algorithm, for a caller that wants to hold to
+one. The store has worked this way since its format version 2 (SPEC-secretstore), and the
+envelope to a public key follows it (SPEC-hpke); a blob is sealed with the algorithm its caller
+names (SPEC-blob).
+
+**What krypto has written, it keeps reading.** For each kind of algorithm or version that
+stored data names, krypto has one list, and everything it has ever written is an entry there,
+with its id, its sizes and its standing. There are three standings: the default, written when
+the caller names nothing; offered by name, written only for a caller that names it; and read
+only, which still opens and can be upgraded but is not written any more, not even by name. An
+algorithm is added by adding an entry and retired by changing its standing. An entry is never
+removed, so what krypto writes keeps opening, without the caller doing anything. A blob's
+three ciphers are all offered by name (SPEC-blob); the store's format version 2 is the default
+and version 1 is offered by name (SPEC-secretstore); the envelope to a public key has a list
+for each of its ids (SPEC-hpke). Two things from before this rule do not open: AEGIS-256 blobs
+from the earliest versions, which had a fault in how they were sealed, and a blob over the
+size limit.
 
 **Nothing secret in the source.** No key, salt or other value that protects data is in the
 code; such values come from outside or are drawn at random where they are used.
