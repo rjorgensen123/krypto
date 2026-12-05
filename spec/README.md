@@ -29,14 +29,14 @@ to understand a stored format; and **SPEC-answers** to know what an answer means
 | [SPEC-interfaces](SPEC-interfaces.md) | the library, the Python binding and the command-line tool |
 | [SPEC-hpke](SPEC-hpke.md) | HPKE (RFC 9180) base mode as a one-shot operation: the envelope to a public key, and the path to post-quantum KEMs (THREAT-MODEL §4.8) |
 
-SPEC-secretstore is settled. The other documents are first versions and are still being
-worked through.
+SPEC-secretstore is settled. The other documents are still being worked through.
 
 ## How the documents fit together
 
 SPEC-krypto is the top. SPEC-memory is the ground the rest stands on: every key and every
 secret is held as it describes. SPEC-keys says how keys come to be; SPEC-blob seals one value
-under a key; SPEC-secretstore keeps many sealed values in one file. SPEC-primitives covers
+under a key; SPEC-secretstore keeps many sealed values in one file; SPEC-hpke seals one value
+to a public key. SPEC-primitives covers
 what stands beside sealing and storing. SPEC-answers and SPEC-interfaces run across all of
 them. THREAT-MODEL says what all of it is for, and where its promises stop.
 
@@ -50,7 +50,8 @@ them. THREAT-MODEL says what all of it is for, and where its promises stop.
   name and not frozen, but changing it has consequences the specifying document states.
 - **Names.** The classes of answer are written as krypto names them, such as `Auth`. krypto is
   the library, krypto-py the Python binding, krypto-cli the tool. *Upgrade* means only the
-  store's move from version 1 to version 2; software is *updated*.
+  store's move from version 1 to version 2 and an HPKE envelope sealed again to a key of the
+  newest kind; software is *updated*.
 - **Key id** always says which of four things it is: the master key's id, the key id field of
   a blob, the store's key id, or the key identifier parameter of a stored password hash. A
   *key generation* is one master key; a *store generation* is one salt and one value of the

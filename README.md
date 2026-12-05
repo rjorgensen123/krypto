@@ -81,7 +81,7 @@ From Python, each call of one of them gives a `DeprecationWarning`. How to move:
 
 ```toml
 [dependencies]
-krypto = "0.9"
+krypto = "0.10"
 ```
 
 From Python 3.11 or newer: `pip install krypto-py`, then `import krypto_py` — the same API; see

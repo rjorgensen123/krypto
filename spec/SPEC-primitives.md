@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
+**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -261,3 +261,4 @@ Outside krypto:
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-05 | The hybrid signature ML-DSA-65 with Ed25519 for new use; Ed25519 and ECDSA P-256 on the way out; HPKE as the one exception for a message sealed to a public key |

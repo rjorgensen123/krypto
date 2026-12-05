@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -78,8 +78,8 @@ can use it up, so how much the caller accepts from outside is the caller's to bo
 ## 5. Where a secret is
 
 Working keys, keys derived from passwords and random secrets are written straight into
-protected memory. An opened plaintext, an agreed secret, a newly generated ECDSA private key
-and a master key read from a file exist first in ordinary memory for the length of the
+protected memory. An opened plaintext, an agreed secret, a newly generated ECDSA or X-Wing
+private key and a master key read from a file exist first in ordinary memory for the length of the
 operation, are copied into protected memory, and the ordinary buffer is wiped. For the
 hybrid signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key
 pair, to give the public key of a private key and to sign; it is there for the length of the
@@ -95,12 +95,15 @@ sealing ends.
 
 **Wiping in the implementations** is turned on where an implementation offers it: the two
 ciphers other than AEGIS-256, the keyed hash and SHA-256 wipe the keys and state their objects
-hold. AEGIS-256 offers none, and the password function wipes only its first and last hash.
+hold, and the implementations of X-Wing and ML-DSA wipe the private key their key objects hold
+when these are dropped. AEGIS-256 offers none, and the password function wipes only its first
+and last hash.
 
 **The stack is overwritten** after sealing, opening, deriving a key, computing a keyed hash,
-and hashing or checking a password or deriving a key from one, and after the three operations
-of the hybrid signature that use the private key: making a key pair, giving the public key of
-a private key, and signing. This is a measure, not a guarantee: the amount overwritten was
+and hashing or checking a password or deriving a key from one; after making an HPKE key pair,
+and sealing, opening or upgrading an HPKE envelope; and after the three operations of the
+hybrid signature that use the private key: making a key pair, giving the public key of a
+private key, and signing. This is a measure, not a guarantee: the amount overwritten was
 measured on Linux on x86_64, and another compiler, build or processor may leave copies beyond
 it. Signing with Ed25519 or ECDSA and key agreement are not followed by an overwrite.
 
@@ -195,3 +198,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-05 | Where the hybrid signature's expanded ML-DSA key is; the stack overwrite after HPKE and after the hybrid signature; wiping in the X-Wing and ML-DSA implementations |

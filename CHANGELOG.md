@@ -31,6 +31,12 @@ hybrid public key and a hybrid signature by their length.
 uses them gets a warning, and from Python each call gives a `DeprecationWarning`. A later version of
 krypto removes them; which one is not set. Move to the hybrid signature, `sign::mldsa65_ed25519_*`.
 
+### Changed — the documents and the specification follow the code and name 0.10.0 *(2026-12-05)*
+
+The install lines, `SECURITY.md` and the floor of `docs/API.md` name 0.10.0, `docs/Usage.md` has its
+row for this version, and sentences in `docs/` and `spec/` that left out HPKE, X-Wing or ML-DSA are
+corrected.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

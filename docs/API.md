@@ -1,7 +1,7 @@
-# API — reference (v0.9.0)
+# API — reference (v0.10.0)
 
-**The version is a floor: v0.9.0 is the LOWEST krypto this contract describes.** Every krypto from
-0.9.0 onwards has what is written here. The number is raised only when the public surface itself
+**The version is a floor: v0.10.0 is the LOWEST krypto this contract describes.** Every krypto from
+0.10.0 onwards has what is written here. The number is raised only when the public surface itself
 changes — to the crate version at that moment. Each part also carries the version it applies from,
 as *(x.y.z)*, so a part can be added, changed or phased out on its own timeline.
 
@@ -115,10 +115,13 @@ Derived keys, the key of `password::derive_key` and the bytes of `SecretBuf::ran
 straight into locked memory. Four secrets are made in an ordinary buffer first, copied into locked
 memory, and the buffer is wiped: the plaintext of `open` (and of `SecretStore::get`), the shared
 secret of `x25519_shared`, the private key of `ecdsa_p256_keypair`, and the key
-`MasterKey::from_secret_file` reads. *(0.10.0)* For the hybrid signature, the ML-DSA key is
-expanded from its seed in ordinary memory, to make a key pair, to give the public key of a private
-key and to sign; it is there for the length of the call and is wiped when it is dropped. [SPEC-memory](../spec/SPEC-memory.md) says where a secret is
-at each step, and what the protection does not reach.
+`MasterKey::from_secret_file` reads. *(0.10.0)* The same holds for the plaintext an HPKE
+envelope is opened to (`hpke_open`, `hpke_open_with`, `hpke_upgrade`) and for the X-Wing private
+key of a new key pair. *(0.10.0)* For the hybrid
+signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key pair, to
+give the public key of a private key and to sign; it is there for the length of the call and is
+wiped when it is dropped. [SPEC-memory](../spec/SPEC-memory.md) says where a secret is at each
+step, and what the protection does not reach.
 
 ```rust
 impl SecretBuf {
@@ -171,7 +174,9 @@ password, gives away how long it is.
 The libraries krypto uses for encryption, HMAC, HKDF and Argon2 leave copies of the key, and of
 their own state, in the stack memory they used. After `seal`, `open` and `reseal` (and their
 `_with_aad` variants), `MasterKey::derive` and `key_id`, `hmac_sha256`, and `password::hash`,
-`verify` and `derive_key`, krypto overwrites that stack with zeros. *(0.10.0)* ML-DSA
+`verify` and `derive_key`, krypto overwrites that stack with zeros. *(0.10.0)* It does the same
+after `hpke::hpke_kem_keypair`, `hpke_kem_keypair_with`, `hpke_seal`, `hpke_seal_with`,
+`hpke_open`, `hpke_open_with` and `hpke_upgrade`. *(0.10.0)* ML-DSA
 leaves copies of the key it expands from the seed of a hybrid private key in the same way, and
 krypto overwrites the stack after `sign::mldsa65_ed25519_keypair`, `mldsa65_ed25519_public` and
 `mldsa65_ed25519_sign` too. With the overwrite these three use about 290 KiB of stack in an
@@ -180,7 +185,8 @@ that calls them needs a stack of at least that size.
 
 Where a library has a `zeroize` feature, krypto turns it on, so its types wipe what they hold when
 they are dropped: AES-256-GCM, XChaCha20-Poly1305 (except the Poly1305 state it makes for each
-message), HMAC and SHA-256. AEGIS-256 and HKDF have no such feature: for AEGIS-256 only the
+message), HMAC and SHA-256, and *(0.10.0)* for X-Wing and ML-DSA the types that hold a private
+key. AEGIS-256 and HKDF have no such feature: for AEGIS-256 only the
 overwrite removes its copy of the key, and HKDF's state is an HMAC over SHA-256, which is wiped.
 Argon2 wipes only its initial and final hash. Its working memory, 64 to 320 MiB per call, is
 ordinary memory: not locked and not excluded from core dumps. `password::derive_key` *(0.9.0)*
@@ -1172,7 +1178,7 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
 | `Hardening` | a protection step or the environment failed: locked or protected memory, randomness, process hardening, Argon2 failing in `password::hash`, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.9.0)* Also `close_inherited_fds` when it finds the random source closed, and every request for random bytes after that: call it before anything asks for random bytes |
-| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, or a malformed key, signature, PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
+| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key or a signature of the wrong length or encoding, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
 | `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed |
 | `KeyNotFound` | the name does not exist in the store |
 | `WrongKey` | the key does not fit *(0.5.0)*. *(0.9.0)* At the open of a v2 store file: the master key does not fit the file; a changed salt or `key_check` gives the same answer, so a caller that knows its key is the right one treats it as a changed file. No blob function returns it: a blob opened with a key of another generation is `Auth`. It is also the answer for a caller's own code that routes blobs between key generations |

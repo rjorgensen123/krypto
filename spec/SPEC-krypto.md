@@ -1,6 +1,6 @@
 # SPEC-krypto — what krypto is, how it is built, and why
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
 
 This is the top document of krypto's specification. It says what krypto is for, the
 principles it is built on, how its parts fit together, why the main choices were made, and how
@@ -226,7 +226,13 @@ implementation, and one parameter set is checked the other way), the key forms, 
 format, for AES-256-GCM only, the one cipher both sides implement. The joining of the hybrid
 signature is krypto's own too, and has published vectors: signing is randomized, so the
 signatures RFC 10073 publishes are verified, and a signature krypto makes is verified, not
-compared. The library and the binding
+compared. The HPKE envelope is krypto's own as well, and its inner steps have published
+vectors: for DHKEM(X25519) with AES-256-GCM, RFC 9180's vector is followed through the
+decapsulation, the key schedule and the first sealing and opening, and for X-Wing, the vector
+of the HPKE working group's post-quantum draft (SPEC-hpke) through the public key made from
+the private key, the decapsulation and the key schedule for the vector's own suite, not the
+sealing, since that vector uses a cipher krypto does not offer for HPKE.
+The library and the binding
 open each other's output. Blobs and store files made with the formats as they are now are kept
 as fixed test files and must keep opening, and so must a store file built byte for byte from
 SPEC-secretstore; the two breaks SPEC-blob names stand. The protections of memory and the
@@ -263,7 +269,8 @@ Nothing else is needed at run time: krypto contacts nothing and reads no configu
 ## 7. The documents
 
 THREAT-MODEL; SPEC-memory, SPEC-keys, SPEC-blob, SPEC-secretstore and SPEC-primitives, the
-parts in section 3; SPEC-answers; SPEC-interfaces; and README, with the shared conventions.
+parts in section 3; SPEC-hpke, the envelope sealed to a public key; SPEC-answers;
+SPEC-interfaces; and README, with the shared conventions.
 
 ## 8. References
 
@@ -283,3 +290,4 @@ Outside krypto:
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-05 | How algorithms and versions change: read what the data says, write the newest by default, and keep reading what krypto has written; HPKE as the one format for a message sealed to a public key, and SPEC-hpke in the list of documents; signatures name no algorithm; how the HPKE envelope and the hybrid signature are checked |
