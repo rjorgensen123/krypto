@@ -35,7 +35,8 @@ the caller says which one by the operation it calls.
 
 **Ed25519 and ECDSA over P-256, used alone, are on the way out.** Neither holds against a
 quantum computer (THREAT-MODEL §4.8), and a signature has to hold for as long as someone relies
-on it. They work as before for now, so that what is in use keeps working while its owner moves.
+on it. They work as before for now, so that what is in use keeps working while its owner moves,
+and the library marks them as deprecated, so a program that uses them is warned when it is built.
 A later version of krypto takes them out, and a program that has not moved to the hybrid by
 then stays on the version of krypto it has. What is new is signed with the hybrid. Ed25519
 itself stays in krypto, as one half of the hybrid.

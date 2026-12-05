@@ -137,25 +137,28 @@ def raw_public(public_key):
 
 
 def test_ed25519_krypto_signs_python_verifies():
-    seed, public = sign.ed25519_keypair()
-    msg = b"order body"
-    ed25519.Ed25519PublicKey.from_public_bytes(public).verify(sign.ed25519_sign(seed, msg), msg)
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        seed, public = sign.ed25519_keypair()
+        msg = b"order body"
+        ed25519.Ed25519PublicKey.from_public_bytes(public).verify(sign.ed25519_sign(seed, msg), msg)
 
 
 def test_ed25519_python_signs_krypto_verifies():
     key = ed25519.Ed25519PrivateKey.generate()
     public, msg = raw_public(key.public_key()), b"reply body"
     sig = key.sign(msg)
-    sign.ed25519_verify(public, msg, sig)
-    with pytest.raises(k.AuthError):
-        sign.ed25519_verify(public, msg + b"!", sig)
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        sign.ed25519_verify(public, msg, sig)
+        with pytest.raises(k.AuthError):
+            sign.ed25519_verify(public, msg + b"!", sig)
 
 
 def test_ed25519_python_seed_is_krypto_seed():
     key = ed25519.Ed25519PrivateKey.generate()
     seed = key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
                              serialization.NoEncryption())
-    assert sign.ed25519_public(k.SecretBuf.from_vec(seed)) == raw_public(key.public_key())
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        assert sign.ed25519_public(k.SecretBuf.from_vec(seed)) == raw_public(key.public_key())
 
 
 # ECDSA P-256
@@ -165,10 +168,11 @@ def sec1(public_key):
 
 
 def test_p256_krypto_signs_python_verifies():
-    pkcs8, public = sign.ecdsa_p256_keypair()
-    msg = b"config diff"
-    py_public = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), public)
-    py_public.verify(sign.ecdsa_p256_sign(pkcs8, msg), msg, ec.ECDSA(hashes.SHA256()))
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        pkcs8, public = sign.ecdsa_p256_keypair()
+        msg = b"config diff"
+        py_public = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), public)
+        py_public.verify(sign.ecdsa_p256_sign(pkcs8, msg), msg, ec.ECDSA(hashes.SHA256()))
     loaded = serialization.load_der_private_key(plain(pkcs8), password=None)
     assert isinstance(loaded, ec.EllipticCurvePrivateKey) and sec1(loaded.public_key()) == public
 
@@ -176,10 +180,12 @@ def test_p256_krypto_signs_python_verifies():
 def test_p256_python_signs_krypto_verifies():
     key = ec.generate_private_key(ec.SECP256R1())
     msg = b"approval"
-    sign.ecdsa_p256_verify(sec1(key.public_key()), msg, key.sign(msg, ec.ECDSA(hashes.SHA256())))
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        sign.ecdsa_p256_verify(sec1(key.public_key()), msg, key.sign(msg, ec.ECDSA(hashes.SHA256())))
     pkcs8 = key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
                               serialization.NoEncryption())
-    assert sign.ecdsa_p256_public(k.SecretBuf.from_vec(pkcs8)) == sec1(key.public_key())
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        assert sign.ecdsa_p256_public(k.SecretBuf.from_vec(pkcs8)) == sec1(key.public_key())
 
 
 # X25519

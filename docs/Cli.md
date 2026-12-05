@@ -29,7 +29,7 @@ krypto-cli bench                                                           # Arg
 | `open --key-file <f> --context <s> --salt <s>` | blob → plaintext |
 | `mac --key-file <f> --context <s> --salt <s>` | data → HMAC-SHA256 (hex) |
 | `sha256` | data → SHA-256 (hex) |
-| `verify --alg ed25519\|p256\|mldsa65-ed25519 --public <hex> --signature <hex> [--context <s>]` | message → exit 0, or 3 if it does not hold; *(0.10.0)* `mldsa65-ed25519` is ML-DSA-65 with Ed25519, and only it takes `--context`, the context the signature was made under |
+| `verify --alg ed25519\|p256\|mldsa65-ed25519 --public <hex> --signature <hex> [--context <s>]` | message → exit 0, or 3 if it does not hold; *(0.10.0)* `mldsa65-ed25519` is ML-DSA-65 with Ed25519, and only it takes `--context`, the context the signature was made under; `ed25519` and `p256` work as before and are on the way out |
 | `bench` | → the time per Argon2id preset, and per seal and open, on this machine |
 
 `krypto-cli --help` lists the commands and the exit codes, and `krypto-cli <command> --help`

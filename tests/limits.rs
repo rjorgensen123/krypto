@@ -6,6 +6,7 @@
 //! so `Format` is the limit's answer. The content and the secret types are in
 //! `tests/secret.rs`.
 
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair, ed25519_sign,
     ed25519_verify, ed25519_verify_relaxed, mldsa65_ed25519_keypair, mldsa65_ed25519_sign,
@@ -32,6 +33,7 @@ fn text(bytes: &[u8]) -> &str {
 /// its limit, data one byte over `MAX_DATA_BYTES`, and the hex and base64 of
 /// one byte more than `MAX_DATA_BYTES`.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn data_over_max_data_bytes_gives_format() {
     assert_eq!(MAX_DATA_BYTES, 64 * 1024 * 1024);
     let mk = MasterKey::from_bytes(SecretBuf::from_vec(vec![7u8; 32]).unwrap()).unwrap();

@@ -321,7 +321,8 @@ fn help_of(command: &str) -> &'static str {
              Checks a signature over stdin: exit 0 if it holds, 3 if it does not.\n\
              \n\
              \x20 --alg <alg>          ed25519, p256 (ECDSA P-256 over SHA-256), or\n\
-             \x20                      mldsa65-ed25519 (ML-DSA-65 with Ed25519)\n\
+             \x20                      mldsa65-ed25519 (ML-DSA-65 with Ed25519); ed25519\n\
+             \x20                      and p256 are on the way out\n\
              \x20 --public <hex>       the public key: 32 bytes for ed25519, SEC1 for p256;\n\
              \x20                      at most 130 characters; for mldsa65-ed25519, 1984\n\
              \x20                      bytes, at most 3968 characters\n\
@@ -418,7 +419,9 @@ fn aead(args: &Args) -> Result<(), Fail> {
 fn verify(args: &Args) -> Result<(), Fail> {
     type Check = fn(&[u8], &[u8], &[u8]) -> Result<(), krypto::Error>;
     // `None` is the hybrid ML-DSA-65 with Ed25519, the one algorithm that
-    // takes a context (0.10.0).
+    // takes a context (0.10.0). Ed25519 and P-256 are on the way out; krypto-cli
+    // verifies with them while krypto offers them.
+    #[allow(deprecated)]
     let check: Option<Check> = match args.need("--alg")? {
         "ed25519" => Some(sign::ed25519_verify),
         "p256" => Some(sign::ecdsa_p256_verify),

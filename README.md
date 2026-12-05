@@ -15,7 +15,8 @@ and at rest: locked secret types, AEAD with a self-describing blob format and ca
 associated data, HKDF key derivation, keyed MACs, an encrypted key-value store (file format
 version 2 authenticates the whole file), key rotation (`reseal`, `SecretStore::rotate`),
 argon2id password hashing/derivation, signatures
-(the ML-DSA-65 with Ed25519 hybrid; Ed25519, ECDSA P-256 — ring-compatible), X25519 key agreement, HPKE (RFC 9180) base-mode
+(the ML-DSA-65 with Ed25519 hybrid, for new use; Ed25519 alone and ECDSA P-256 — ring-compatible —
+are [on the way out](#ed25519-and-ecdsa-p-256-are-on-the-way-out-from-0100)), X25519 key agreement, HPKE (RFC 9180) base-mode
 envelopes to a public key, canonical hex/base64/SHA-256/`ct_eq`
 utilities and process hardening. A thin, opinionated wrapper around established primitives — **no cryptography of our
 own is implemented**.
@@ -63,6 +64,18 @@ wheel, but we do not vouch for it until we have tested it. Anywhere else, `pip`
 builds `krypto-py` from source, which needs a Rust toolchain. It may well work, but
 we do not vouch for it. The code is open, so anyone who needs another platform, or a
 variant of their own, is free to build it.
+
+## Ed25519 and ECDSA P-256 are on the way out (from 0.10.0)
+
+**Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a quantum
+computer. They work as before in this version and are marked as deprecated: a program that uses
+them gets a warning when it is built. A later version of krypto removes them. Move to the hybrid
+signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out the
+new public key, and sign with it. A program that does not move stays on the version of krypto it
+has.
+
+From Python, each call of one of them gives a `DeprecationWarning`. How to move:
+[Signing and verifying](docs/Usage.md#signing-and-verifying) in the usage guide.
 
 ## Getting started
 

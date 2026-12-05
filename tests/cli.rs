@@ -904,6 +904,7 @@ fn an_argument_that_is_not_utf8_is_a_wrong_call() {
 /// more is a wrong call whose message names the flag and the limit. The help
 /// of `verify` gives both limits.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn verify_bounds_public_and_signature() {
     let (private, public) = krypto::sign::ecdsa_p256_keypair().unwrap();
     // About one signature in four has the longest DER form.

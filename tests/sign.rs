@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Signature layer: official vectors + roundtrips + failure modes.
 
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_public, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair,
     ed25519_public, ed25519_sign, ed25519_verify, ed25519_verify_relaxed, mldsa65_ed25519_keypair,
@@ -21,6 +22,7 @@ fn seed_from_hex(s: &str) -> SecretBuf {
 
 /// RFC 8032 TEST 1: empty message.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_rfc8032_test_1() {
     let seed = seed_from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
     let public = ed25519_public(&seed).unwrap();
@@ -39,6 +41,7 @@ fn ed25519_rfc8032_test_1() {
 
 /// RFC 8032 TEST 2: one-byte message.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_rfc8032_test_2() {
     let seed = seed_from_hex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
     let public = ed25519_public(&seed).unwrap();
@@ -57,6 +60,7 @@ fn ed25519_rfc8032_test_2() {
 }
 
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_roundtrip_and_failures() {
     let (seed, public) = ed25519_keypair().unwrap();
     let sig = ed25519_sign(&seed, b"a message").unwrap();
@@ -99,6 +103,7 @@ fn ed25519_roundtrip_and_failures() {
 /// Normal signatures verify with the relaxed function too, and it fails the
 /// same way on a tampered message or a malformed input.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_relaxed_roundtrip_and_failures() {
     for _ in 0..8 {
         let (seed, public) = ed25519_keypair().unwrap();
@@ -125,6 +130,7 @@ fn ed25519_relaxed_roundtrip_and_failures() {
 /// equation, so only the check on S refuses it; the unchanged signature
 /// verifies.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_s_not_below_the_group_order_is_refused() {
     let seed = seed_from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
     let public = ed25519_public(&seed).unwrap();
@@ -173,6 +179,7 @@ const SMALL_ORDER_POINTS: [&str; 8] = [
 /// The identity point as public key, R = the identity and S = 0: the
 /// signature equation holds for every message, without any private key.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_identity_key_forgery_is_refused_strictly_and_accepted_relaxed() {
     let public = hex::decode(SMALL_ORDER_POINTS[0]).unwrap();
     let mut sig = [0u8; 64];
@@ -191,6 +198,7 @@ fn ed25519_identity_key_forgery_is_refused_strictly_and_accepted_relaxed() {
 /// point and S = 1, which holds for every message whose hash is a multiple of
 /// the key's order. R is of prime order there, so the refusal is the key's.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_every_small_order_key_is_refused() {
     let mut sig = [0u8; 64];
     sig[..32].copy_from_slice(
@@ -214,6 +222,7 @@ fn ed25519_every_small_order_key_is_refused() {
 /// for `ed25519_verify`. `f0ff…7f` is y = p + 3 for the point with y = 3,
 /// which is not of small order; the other two encode the identity.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ed25519_non_canonical_key_is_format() {
     let mut identity_forgery = [0u8; 64];
     identity_forgery[0] = 0x01; // R = identity, S = 0
@@ -256,6 +265,7 @@ fn ed25519_non_canonical_key_is_format() {
 /// RFC 6979 appendix A.2.5, message "sample": our PKCS#8 → DER signing path
 /// must produce exactly the RFC's (r, s).
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ecdsa_p256_rfc6979_sample() {
     use p256::pkcs8::EncodePrivateKey;
     // Private scalar from the RFC.
@@ -281,6 +291,7 @@ fn ecdsa_p256_rfc6979_sample() {
 }
 
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ecdsa_p256_roundtrip_and_failures() {
     let (private, public) = ecdsa_p256_keypair().unwrap();
     assert_eq!(public.len(), 65);
@@ -319,6 +330,7 @@ fn ecdsa_p256_roundtrip_and_failures() {
 /// The DER form must be what ring-based verifiers (nettls today) accept —
 /// structurally: a DER SEQUENCE of two INTEGERs.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ecdsa_p256_signature_is_der() {
     let (private, _public) = ecdsa_p256_keypair().unwrap();
     let sig = ecdsa_p256_sign(&private, b"wire-check").unwrap();
@@ -336,6 +348,7 @@ fn refused_for_length<T>(r: Result<T, Error>, max: usize) -> bool {
 /// 65-byte public key and a 72-byte signature verify, a 512-byte PKCS#8 key
 /// reaches the parser, and one byte more than each is refused for its length.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn ecdsa_p256_inputs_over_their_limits_give_format() {
     let (private, public) = ecdsa_p256_keypair().unwrap();
     assert_eq!(public.len(), MAX_ECDSA_P256_PUBLIC_BYTES);
@@ -700,6 +713,7 @@ fn mldsa65_ed25519_a_signature_that_does_not_hold_is_auth() {
 /// signature of the wrong length are `Format`; so are an Ed25519 public key
 /// and signature handed to the hybrid's verify.
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn mldsa65_ed25519_wrong_sizes_give_format() {
     let is_format = |r: Result<(), Error>| matches!(r, Err(Error::Format(_)));
     let (private, public) = mldsa65_ed25519_keypair().unwrap();

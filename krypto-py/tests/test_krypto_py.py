@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import warnings
 from importlib.metadata import version
 
 import pytest
@@ -391,17 +392,19 @@ def test_sign_and_exchange():
     public = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
     signature = bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e3970"
                               "1cf9b46bd25bf5f0595bbe24655141438e7a100b")
-    assert sign.ed25519_public(seed) == public
-    assert sign.ed25519_sign(seed, b"") == signature
-    sign.ed25519_verify(public, b"", signature)
-    with pytest.raises(k.AuthError):
-        sign.ed25519_verify(public, b"x", signature)
-    key, public = sign.ecdsa_p256_keypair()
-    assert sign.ecdsa_p256_public(key) == public
-    sig = sign.ecdsa_p256_sign(key, b"m")
-    sign.ecdsa_p256_verify(public, b"m", sig)
-    with pytest.raises(k.AuthError):
-        sign.ecdsa_p256_verify(public, b"n", sig)
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        assert sign.ed25519_public(seed) == public
+        assert sign.ed25519_sign(seed, b"") == signature
+        sign.ed25519_verify(public, b"", signature)
+        with pytest.raises(k.AuthError):
+            sign.ed25519_verify(public, b"x", signature)
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        key, public = sign.ecdsa_p256_keypair()
+        assert sign.ecdsa_p256_public(key) == public
+        sig = sign.ecdsa_p256_sign(key, b"m")
+        sign.ecdsa_p256_verify(public, b"m", sig)
+        with pytest.raises(k.AuthError):
+            sign.ecdsa_p256_verify(public, b"n", sig)
     a, pa = exchange.x25519_keypair()
     b, pb = exchange.x25519_keypair()
     assert exchange.x25519_public(a) == pa
@@ -464,19 +467,20 @@ def test_hpke_upgrade():
 def test_ed25519_verify_and_verify_relaxed():
     """Both Ed25519 verifiers take a normal signature (0.8.2)."""
     assert callable(sign.ed25519_verify_relaxed)
-    seed, public = sign.ed25519_keypair()
-    sig = sign.ed25519_sign(seed, b"message")
-    sign.ed25519_verify(public, b"message", sig)
-    sign.ed25519_verify_relaxed(public, b"message", sig)
-    with pytest.raises(k.AuthError):
-        sign.ed25519_verify_relaxed(public, b"other message", sig)
-    # The identity point as key, R = identity, S = 0: a forgery for every message.
-    weak = bytes([1]) + bytes(31)
-    forged = bytes([1]) + bytes(63)
-    for message in (b"msg1", b"msg2"):
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        seed, public = sign.ed25519_keypair()
+        sig = sign.ed25519_sign(seed, b"message")
+        sign.ed25519_verify(public, b"message", sig)
+        sign.ed25519_verify_relaxed(public, b"message", sig)
         with pytest.raises(k.AuthError):
-            sign.ed25519_verify(weak, message, forged)
-        sign.ed25519_verify_relaxed(weak, message, forged)
+            sign.ed25519_verify_relaxed(public, b"other message", sig)
+        # The identity point as key, R = identity, S = 0: a forgery for every message.
+        weak = bytes([1]) + bytes(31)
+        forged = bytes([1]) + bytes(63)
+        for message in (b"msg1", b"msg2"):
+            with pytest.raises(k.AuthError):
+                sign.ed25519_verify(weak, message, forged)
+            sign.ed25519_verify_relaxed(weak, message, forged)
 
 
 def test_mldsa65_ed25519_sign_and_verify():
@@ -491,6 +495,21 @@ def test_mldsa65_ed25519_sign_and_verify():
         sign.mldsa65_ed25519_verify(public, b"example/v2", b"message", sig)
     with pytest.raises(k.FormatError):
         sign.mldsa65_ed25519_sign(private, bytes(256), b"message")
+
+
+def test_ed25519_and_ecdsa_warn_and_the_hybrid_does_not():
+    """Ed25519 and ECDSA P-256 used alone are deprecated (0.10.0): a call gives
+    a `DeprecationWarning` with the note; no function of the hybrid gives one."""
+    with pytest.warns(DeprecationWarning, match="Ed25519 used alone is on the way out"):
+        sign.ed25519_keypair()
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        sign.ecdsa_p256_keypair()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        private, public = sign.mldsa65_ed25519_keypair()
+        assert sign.mldsa65_ed25519_public(private) == public
+        sig = sign.mldsa65_ed25519_sign(private, b"example/v1", b"message")
+        sign.mldsa65_ed25519_verify(public, b"example/v1", b"message", sig)
 
 
 def test_encodings_and_utilities():
@@ -524,9 +543,10 @@ def test_the_limits_are_rusts(tmp_path):
         password.hash(k.SecretString.from_string("p" * (password.MAX_PASSWORD_BYTES + 1)), password.Preset.Interactive)
     with pytest.raises(k.FormatError):
         password.verify(k.SecretString.from_string("p"), "x" * (password.MAX_PHC_BYTES + 1))
-    key, public = sign.ecdsa_p256_keypair()
-    with pytest.raises(k.FormatError):
-        sign.ecdsa_p256_verify(public + b"\0", b"m", sign.ecdsa_p256_sign(key, b"m"))
+    with pytest.warns(DeprecationWarning, match="ECDSA P-256 is on the way out"):
+        key, public = sign.ecdsa_p256_keypair()
+        with pytest.raises(k.FormatError):
+            sign.ecdsa_p256_verify(public + b"\0", b"m", sign.ecdsa_p256_sign(key, b"m"))
     s = k.SecretStore.open(str(tmp_path / "s.store"), master())
     for call in (s.get, s.delete):
         with pytest.raises(k.FormatError):

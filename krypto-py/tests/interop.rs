@@ -184,6 +184,7 @@ fn what_one_side_encrypts_the_other_opens() {
 }
 
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn passwords_signatures_and_key_agreement_cross_both_ways() {
     let dir = Dir::new("keys");
     let message = krypto::random_bytes(1000).unwrap();

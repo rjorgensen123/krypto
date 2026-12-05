@@ -233,6 +233,7 @@ fn target<'a>(
 }
 
 #[test]
+#[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn no_broken_input_makes_krypto_panic() {
     let seed = seed();
     // Written past the harness's capture, so the seed is known also when a

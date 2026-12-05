@@ -18,7 +18,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
-use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
+use pyo3::exceptions::{PyDeprecationWarning, PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyByteArray, PyBytes, PyModule};
 use zeroize::Zeroizing;
@@ -717,18 +717,33 @@ fn keypair<'py>(
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
     let (s, p) = krypto::sign::ed25519_keypair().map_err(err)?;
     Ok(keypair(py, (s, p.to_vec())))
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_public<'py>(py: Python<'py>, seed: &SecretBuf) -> PyResult<Bound<'py, PyBytes>> {
     let p = seed.with(|s| krypto::sign::ed25519_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_sign<'py>(
     py: Python<'py>,
     seed: &SecretBuf,
@@ -739,16 +754,31 @@ fn ed25519_sign<'py>(
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> PyResult<()> {
     krypto::sign::ed25519_verify(public, message, signature).map_err(err)
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_verify_relaxed(public: &[u8], message: &[u8], signature: &[u8]) -> PyResult<()> {
     krypto::sign::ed25519_verify_relaxed(public, message, signature).map_err(err)
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ecdsa_p256_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
     Ok(keypair(
         py,
@@ -757,12 +787,22 @@ fn ecdsa_p256_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, P
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ecdsa_p256_public<'py>(py: Python<'py>, pkcs8: &SecretBuf) -> PyResult<Bound<'py, PyBytes>> {
     let p = pkcs8.with(|s| krypto::sign::ecdsa_p256_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ecdsa_p256_sign<'py>(
     py: Python<'py>,
     pkcs8: &SecretBuf,
@@ -773,6 +813,11 @@ fn ecdsa_p256_sign<'py>(
 }
 
 #[pyfunction]
+#[pyo3(warn(
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    category = PyDeprecationWarning
+))]
+#[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> PyResult<()> {
     krypto::sign::ecdsa_p256_verify(public_sec1, message, sig_der).map_err(err)
 }

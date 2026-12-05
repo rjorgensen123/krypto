@@ -38,11 +38,18 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Store and check passwords** | the check takes as long whether the password is right or wrong |
 | **Unlock data with a password** | the key is derived, and no password hash is stored beside the data; the encrypted data itself can still be used to test guesses |
 | **Put a seal on something** | so it can be proven unchanged afterwards |
-| **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), Ed25519 and ECDSA P-256 — prove a message came from you |
+| **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), for new use; *(0.10.0)* Ed25519 alone and ECDSA P-256 are on the way out — prove a message came from you |
 | **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes |
 | **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
 | **Tighten the process itself** | memory, privileges, open file descriptors — and finally the whole filesystem. Each step is one call |
+
+*(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
+quantum computer. They work as before in this version and are marked as deprecated: a program that
+uses them gets a warning when it is built. A later version of krypto removes them. Move to the
+hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out
+the new public key, and sign with it. A program that does not move stays on the version of krypto
+it has. From Python, each call of one of them gives a `DeprecationWarning`.
 
 All of it is there from Rust and from Python. `krypto-py` is the same API in Python, with the
 same names, running the same Rust code inside, so what one seals, the other opens. A small helper,
@@ -87,8 +94,8 @@ their own variant. Here is what actually runs, with a reference for each:
 | Hash | SHA-256 (SHA-2) | [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) |
 | Password hashing and key derivation | Argon2id | [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) |
 | Signatures — **for new use** | ML-DSA-65 with Ed25519, the hybrid (`id-MLDSA65-Ed25519-SHA512`) | [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) · ML-DSA: [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) |
-| Signatures | Ed25519 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
-| Signatures | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
+| Signatures — **on the way out** *(0.10.0)* | Ed25519, used alone | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
+| Signatures — **on the way out** *(0.10.0)* | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
 | Key agreement | X25519 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |
 | Envelope to a public key | HPKE base mode: X-Wing (MLKEM768-X25519, the default) or DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-256-GCM | [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180) · X-Wing: [X-Wing draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/) |
 | Randomness | the operating system's CSPRNG: the `getrandom` system call, or `/dev/urandom` where that call is unavailable or blocked | — |

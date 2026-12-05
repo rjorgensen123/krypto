@@ -712,6 +712,13 @@ parameter-dependent** — a preset adjustment changes the key it yields.
 
 ## `sign` — signatures *(new in 0.5.0)*
 
+*(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
+quantum computer. They work as before in this version and are marked as deprecated: a program that
+uses them gets a warning when it is built. A later version of krypto removes them. Move to the
+hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out
+the new public key, and sign with it. A program that does not move stays on the version of krypto
+it has.
+
 *(0.10.0)* ML-DSA-65 with Ed25519, the hybrid of RFC 10073 (`id-MLDSA65-Ed25519-SHA512`), is the
 signature for new use, in the RFC's raw byte forms: a 64-byte private key (the ML-DSA-65 seed,
 then the Ed25519 seed), a 1984-byte public key (the ML-DSA-65 public key, 1952 bytes, then the
@@ -722,6 +729,10 @@ Ed25519 with **raw** keys (32-byte seed/public, 64-byte signature) and ECDSA P-2
 **PKCS#8** private key, a **SEC1** public point (65 bytes, leading `0x04`; verification also takes
 the 33-byte forms: compressed, leading `0x02` or `0x03`, and compact, leading `0x05`) and an
 **ASN.1 DER** signature over SHA-256 — the same wire form as `ring`'s `ECDSA_P256_SHA256_ASN1`.
+*(0.10.0)* Both are on the way out, and their nine functions, `ed25519_*` and `ecdsa_p256_*`, are
+deprecated: each carries `#[deprecated(since = "0.10.0")]` with a note that says what to use, so a
+build that calls one gets a warning, and from Python each call gives a `DeprecationWarning` with
+the same note. They answer as before. The constants are not deprecated.
 
 ```rust
 pub const ED25519_SEED_LEN: usize = 32;
@@ -740,16 +751,16 @@ pub fn mldsa65_ed25519_public(private: &SecretBuf) -> Result<Vec<u8>, Error>;   
 pub fn mldsa65_ed25519_sign(private: &SecretBuf, context: &[u8], message: &[u8]) -> Result<Vec<u8>, Error>;   // 0.10.0
 pub fn mldsa65_ed25519_verify(public: &[u8], context: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // 0.10.0
 
-pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error>;
-pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error>;
-pub fn ed25519_sign(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error>;
-pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // strict (0.8.2)
-pub fn ed25519_verify_relaxed(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // 0.8.2
+pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error>;   // deprecated (0.10.0)
+pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error>;   // deprecated (0.10.0)
+pub fn ed25519_sign(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error>;   // deprecated (0.10.0)
+pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // strict (0.8.2); deprecated (0.10.0)
+pub fn ed25519_verify_relaxed(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // 0.8.2; deprecated (0.10.0)
 
-pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;   // (PKCS#8, SEC1 65B)
-pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error>;
-pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error>;  // DER
-pub fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> Result<(), Error>;
+pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;   // (PKCS#8, SEC1 65B); deprecated (0.10.0)
+pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error>;   // deprecated (0.10.0)
+pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error>;  // DER; deprecated (0.10.0)
+pub fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> Result<(), Error>;   // deprecated (0.10.0)
 ```
 
 *(0.10.0)* **The hybrid.** `mldsa65_ed25519_keypair` draws the 64-byte private key straight into

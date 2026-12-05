@@ -518,15 +518,30 @@ Ed25519 key is not taken into one. The private key is 64 bytes, the public key 1
 signature 3373 (`sign::MLDSA65_ED25519_*`). The bytes of a hybrid signature do not identify it:
 two signatures over the same message differ, so they are not used as a name or to detect a repeat.
 
+*(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
+quantum computer. They work as before in this version and are marked as deprecated: a program that
+uses them gets a warning when it is built. A later version of krypto removes them. Move to the
+hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out
+the new public key, and sign with it. A program that does not move stays on the version of krypto
+it has.
+
+*(0.10.0)* **Moving to the hybrid.** Make a new key pair with `sign::mldsa65_ed25519_keypair`; an
+existing Ed25519 key is not reused, since RFC 10073 forbids taking it into a hybrid key, and no
+function of krypto does. Hand out the new public key, 1984 bytes, to those who verify. A signature
+is 3373 bytes, where an Ed25519 one is 64 and an ECDSA P-256 one at most 72. Give each use its own
+context, since a signature made under one context does not verify under another. A signature made
+with Ed25519 or ECDSA P-256 stays valid only as far as those schemes do, so what must go on holding
+is signed again with the hybrid key.
+
 ```rust
 use krypto::sign;
 
-// Ed25519 — raw 32-byte keys, the form public keys are usually distributed in
+// Ed25519 — on the way out (0.10.0); raw 32-byte keys, the form public keys are usually distributed in
 let (seed, public) = sign::ed25519_keypair()?;
 let sig = sign::ed25519_sign(&seed, message)?;
 sign::ed25519_verify(&public, message, &sig)?;        // Auth if it does not hold
 
-// ECDSA P-256 — PKCS#8 private key, DER signature (same wire form as ring/the TLS world)
+// ECDSA P-256 — on the way out (0.10.0); PKCS#8 private key, DER signature (same wire form as ring/the TLS world)
 let (pkcs8, sec1_public) = sign::ecdsa_p256_keypair()?;
 let der = sign::ecdsa_p256_sign(&pkcs8, message)?;
 sign::ecdsa_p256_verify(&sec1_public, message, &der)?;

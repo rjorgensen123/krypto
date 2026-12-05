@@ -24,12 +24,16 @@
 //!   signature — the form public keys are usually distributed in.
 //!   [`ed25519_verify`] is strict and refuses weak (small-order) keys;
 //!   [`ed25519_verify_relaxed`] accepts them, for a caller that must (0.8.2).
+//!   Ed25519 used alone is on the way out and its functions are deprecated
+//!   (0.10.0): it does not hold against a quantum computer; use the hybrid.
 //! - **ECDSA P-256**: private key as PKCS#8 DER, public key as an uncompressed
 //!   SEC1 point (65 bytes, leading `0x04`), signature as ASN.1 DER over
 //!   SHA-256 — bit-compatible with `ring`'s `ECDSA_P256_SHA256_ASN1`, so a
 //!   consumer can switch here without a wire change. Signing is RFC 6979
 //!   deterministic; verifiers accept both deterministic and randomized
-//!   signatures (the wire form is identical).
+//!   signatures (the wire form is identical). ECDSA P-256 is on the way out
+//!   and its functions are deprecated (0.10.0): it does not hold against a
+//!   quantum computer; use the hybrid.
 //!
 //! Private keys cross the API only as [`SecretBuf`]: secrets cross APIs only as krypto types.
 //! A key or a signature of the wrong length or encoding is [`Error::Format`];
@@ -84,13 +88,29 @@ fn ed25519_signing_key(seed: &SecretBuf) -> Result<ed25519_dalek::SigningKey, Er
 }
 
 /// New Ed25519 keypair: (seed, public key), both raw 32 bytes.
+///
+/// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_keypair`].
+#[deprecated(
+    since = "0.10.0",
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error> {
     let seed = SecretBuf::random(ED25519_SEED_LEN)?;
+    // krypto offers Ed25519 alone for now; its key pair is made as before.
+    #[allow(deprecated)]
     let public = ed25519_public(&seed)?;
     Ok((seed, public))
 }
 
 /// The public key that belongs to an Ed25519 seed.
+///
+/// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_public`].
+#[deprecated(
+    since = "0.10.0",
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error> {
     let key = ed25519_signing_key(seed)?;
     Ok(key.verifying_key().to_bytes())
@@ -98,8 +118,15 @@ pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Erro
 
 /// Sign `message` with a raw 32-byte Ed25519 seed.
 ///
+/// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_sign`].
+///
 /// `message` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
 /// refused before anything else (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ed25519_sign(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error> {
     use ed25519_dalek::Signer;
     check_data_len("message", message.len())?;
@@ -134,12 +161,19 @@ fn ed25519_signature(signature: &[u8]) -> Result<ed25519_dalek::Signature, Error
 /// not in its one canonical 32-byte encoding are refused, so `Ok` means the
 /// signature was made with the private key that belongs to that public key.
 ///
+/// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_verify`].
+///
 /// `Error::Auth` when the signature does not hold, or the key or R is of small
 /// order; `Error::Format` when the key or signature has the wrong shape, or
 /// the key is not canonically encoded.
 ///
 /// `message` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
 /// refused before anything else (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
     check_data_len("message", message.len())?;
     let key = ed25519_verifying_key(public)?;
@@ -160,6 +194,9 @@ pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result
 /// are not refused, and for a weak key anyone can make signatures without a
 /// private key.
 ///
+/// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_verify`].
+///
 /// Use it only where such keys must be accepted, never to check who signed
 /// with a public key that came from someone else; that is
 /// [`ed25519_verify`]. `Error::Auth` when the signature does not hold;
@@ -167,6 +204,10 @@ pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result
 ///
 /// `message` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
 /// refused before anything else (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ed25519_verify_relaxed(
     public: &[u8],
     message: &[u8],
@@ -197,6 +238,13 @@ fn p256_signing_key(pkcs8: &SecretBuf) -> Result<p256::ecdsa::SigningKey, Error>
 
 /// New ECDSA P-256 keypair: (private key as PKCS#8 DER, public key as an
 /// uncompressed SEC1 point — 65 bytes, leading `0x04`).
+///
+/// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_keypair`].
+#[deprecated(
+    since = "0.10.0",
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
     use p256::pkcs8::EncodePrivateKey;
     // Draw scalars until one is a valid key (rejection sampling; a miss is
@@ -225,8 +273,15 @@ fn ecdsa_public_from_key(key: &p256::ecdsa::SigningKey) -> Vec<u8> {
 
 /// The uncompressed SEC1 public point (65 bytes) for a PKCS#8 private key.
 ///
+/// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_public`].
+///
 /// `pkcs8` is at most [`MAX_ECDSA_P256_PKCS8_BYTES`]; a longer one is
 /// `Error::Format`, refused before it is parsed (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
     Ok(ecdsa_public_from_key(&p256_signing_key(pkcs8)?))
 }
@@ -235,9 +290,16 @@ pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
 /// key. Returns the signature as ASN.1 DER — the same wire form `ring`'s
 /// `ECDSA_P256_SHA256_ASN1` verifies.
 ///
+/// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_sign`].
+///
 /// `message` is at most [`crate::MAX_DATA_BYTES`] and `pkcs8` at most
 /// [`MAX_ECDSA_P256_PKCS8_BYTES`]; a longer one is `Error::Format`, checked in
 /// that order, before the key is parsed (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
     use p256::ecdsa::signature::Signer;
     check_data_len("message", message.len())?;
@@ -250,10 +312,17 @@ pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Err
 /// public point (compressed or uncompressed). `Error::Auth` when the
 /// signature does not hold; `Error::Format` on malformed key/signature.
 ///
+/// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
+/// [`mldsa65_ed25519_verify`].
+///
 /// `message` is at most [`crate::MAX_DATA_BYTES`], `public_sec1` at most
 /// [`MAX_ECDSA_P256_PUBLIC_BYTES`] and `sig_der` at most
 /// [`MAX_ECDSA_P256_SIG_BYTES`]; a longer one is `Error::Format`, checked in
 /// that order, before the key or the signature is parsed (0.9.0).
+#[deprecated(
+    since = "0.10.0",
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+)]
 pub fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> Result<(), Error> {
     use p256::ecdsa::signature::Verifier;
     check_data_len("message", message.len())?;

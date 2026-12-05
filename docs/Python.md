@@ -294,6 +294,14 @@ signed, so a key that signs more than one kind of thing uses a different context
 hybrid key pair is new, so an existing Ed25519 key is not taken into one. The private key is 64
 bytes, the public key 1984 and a signature 3373.
 
+*(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
+quantum computer. They work as before in this version, and each call of one of their nine
+functions in `sign` gives a `DeprecationWarning` with the same note as in Rust; a later version
+of krypto removes them. Python shows the warning by default only when the call is in `__main__`;
+`python -W default::DeprecationWarning`, or pytest, shows it wherever the call is. Move to the
+hybrid: a new key pair, the new public key handed out, and signatures made with it
+([Moving to the hybrid](Usage.md#signing-and-verifying)).
+
 ```python
 from krypto_py import sign
 

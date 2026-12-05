@@ -25,6 +25,12 @@ operations that use the private key. The new dependency is `ml-dsa`.
 `krypto-cli verify` takes `--alg mldsa65-ed25519` with an optional `--context`, and `inspect` names a
 hybrid public key and a hybrid signature by their length.
 
+### ⚠ Deprecated — Ed25519 and ECDSA P-256, used alone, are on the way out *(2026-12-05)*
+
+`sign::ed25519_*` and `sign::ecdsa_p256_*` work as before and are marked as deprecated: a build that
+uses them gets a warning, and from Python each call gives a `DeprecationWarning`. A later version of
+krypto removes them; which one is not set. Move to the hybrid signature, `sign::mldsa65_ed25519_*`.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with
