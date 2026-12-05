@@ -136,11 +136,14 @@ someone has already recorded is as exposed as it was (section 4).
   otherwise give an envelope that anyone can open. In an upgrade such a new key is a format
   error, as every fault of the new key is (section 2.1). When opening, it is the X25519 part
   of `enc` that is checked, and a non-contributory one is an authentication error.
-- Open failure is an authentication error; a malformed envelope — cut short of its header or
-  its `enc`, not krypto's magic, an unknown version or algorithm id, over the limit — is a
-  format error. A body shorter than the tag is a changed envelope and an authentication
-  error, as for a blob. No input makes the library panic; no error carries key material or
-  plaintext (SPEC-answers).
+- What is not an envelope at all is a format error: data that does not start with krypto's
+  magic or is too short to carry it, and data over the limit. Everything after the magic is an
+  authentication error, as for a blob (SPEC-answers): an envelope cut short of its header, its
+  `enc` or its tag, an unknown version or algorithm id, any changed byte, and a key that does
+  not fit. Whoever changes an envelope can therefore not choose an answer other than the one
+  that raises the alarm. The error does not say which of these it was; the command-line tool
+  shows what a header names. No input makes the library panic; no error carries key material
+  or plaintext (SPEC-answers).
 - Base mode authenticates **no one** (RFC 9180 §9.1.2, §9.8): whoever holds the recipient's
   public key can seal. There is no replay protection and no forward secrecy against compromise
   of the recipient's private key (§9.7.3, §9.7.4). The caller authenticates the peer's public

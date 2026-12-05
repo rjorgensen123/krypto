@@ -259,8 +259,8 @@ fn inspect_tells_an_hpke_envelope_of_each_kem() {
 /// `inspect` reports an HPKE envelope cut short in its header, in `enc` or in
 /// its tag, or whose header names a version or an id this krypto does not
 /// know, as such (0.10.0); an unknown id is shown as its number. The exit code
-/// follows `hpke_open`: 3, with the message `inspect` gives for a blob, for a
-/// tag cut short, which is `Auth` there; 0 for the rest, which are `Format`.
+/// follows `hpke_open`, which answers `Auth` for each of them: 3, with the
+/// message `inspect` gives for a blob.
 #[test]
 fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
     // 11 bytes of header, 32 of `enc`, 5 of ciphertext and 16 of tag.
@@ -273,39 +273,33 @@ fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
     // A blob cut short of its header: exit 3, and the message for a blob.
     let blob = run(&["inspect"], b"FAFN");
     assert_eq!(blob.code, 3, "{}", blob.stderr);
-    for (input, holds, code) in [
+    for (input, holds) in [
         (
             envelope[..7].to_vec(),
             "header      cut short: 7 of 11 bytes",
-            0,
         ),
         (
             envelope[..20].to_vec(),
             "enc         cut short: 9 of 32 bytes",
-            0,
         ),
         (
             envelope[..53].to_vec(),
             "tag         cut short: 10 of 16 bytes",
-            3,
         ),
-        (with(4, 2), "header      unknown envelope version 2", 0),
+        (with(4, 2), "header      unknown envelope version 2"),
         (
             with(6, 0x21),
             "kem         id 0x0021, unknown to this krypto",
-            0,
         ),
     ] {
         let out = run(&["inspect"], &input);
         let r = text(&out);
-        assert_eq!(out.code, code, "{holds}: {r}");
+        assert_eq!(out.code, 3, "{holds}: {r}");
         assert!(
             r.starts_with("krypto HPKE envelope") && r.lines().any(|l| l.trim_start() == holds),
             "no {holds}: {r}"
         );
-        if code == 3 {
-            assert_eq!(out.stderr, blob.stderr, "{holds}");
-        }
+        assert_eq!(out.stderr, blob.stderr, "{holds}");
     }
 }
 

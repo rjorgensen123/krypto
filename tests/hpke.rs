@@ -73,15 +73,17 @@ fn hpke_seal_open_roundtrip() {
     pt2.expose(|p| assert_eq!(p, msg));
 }
 
-/// A header krypto does not read is `Format`: a wrong magic, version 2,
-/// AES-128-GCM (0x0001), ChaCha20Poly1305 (0x0003), HKDF-SHA384 (0x0002) and a
-/// KEM that is not in the list (DHKEM(P-256), 0x0010).
+/// A header krypto does not read is `Auth` past the magic, as for a blob:
+/// version 2, AES-128-GCM (0x0001), ChaCha20Poly1305 (0x0003), HKDF-SHA384
+/// (0x0002) and a KEM that is not in the list (DHKEM(P-256), 0x0010). A wrong
+/// magic is `Format`: it is not an envelope.
 #[test]
-fn headers_krypto_does_not_read_are_format() {
+fn headers_krypto_does_not_read_are_auth_past_the_magic() {
     let (recipient_secret, public) = x25519_keypair().unwrap();
     let envelope = hpke_seal(&public, b"ctx", b"", &secret(b"m")).unwrap();
+    let res = hpke_open(&recipient_secret, b"ctx", b"", &with(&envelope, 0, b"FAFN"));
+    assert!(matches!(res, Err(Error::Format(_))), "magic: {res:?}");
     for (what, at, bytes) in [
-        ("magic", 0, &b"FAFN"[..]),
         ("version 2", 4, &[2][..]),
         ("aead_id 0x0001", 9, &[0x00, 0x01][..]),
         ("aead_id 0x0003", 9, &[0x00, 0x03][..]),
@@ -89,7 +91,7 @@ fn headers_krypto_does_not_read_are_format() {
         ("kem_id 0x0010", 5, &[0x00, 0x10][..]),
     ] {
         let res = hpke_open(&recipient_secret, b"ctx", b"", &with(&envelope, at, bytes));
-        assert!(matches!(res, Err(Error::Format(_))), "{what}: {res:?}");
+        assert!(matches!(res, Err(Error::Auth)), "{what}: {res:?}");
     }
 }
 
@@ -123,24 +125,77 @@ fn an_x25519_envelope_over_its_limit_is_format() {
     ));
 }
 
-/// Cut short inside the header or inside `enc` is `Format`; a body shorter
-/// than the tag is `Auth`.
+/// Cut short inside the header, inside `enc` or inside the tag is `Auth`, as
+/// for a blob.
 #[test]
 fn cut_short_envelopes() {
     for (recipient_secret, public, enc_len) in recipients() {
         let envelope = hpke_seal(&public, b"ctx", b"", &secret(b"m")).unwrap();
-        for (len, format) in [
-            (HPKE_HEADER_LEN - 1, true),
-            (HPKE_HEADER_LEN + enc_len - 1, true),
-            (HPKE_HEADER_LEN + enc_len + 15, false),
+        for len in [
+            HPKE_HEADER_LEN - 1,
+            HPKE_HEADER_LEN + enc_len - 1,
+            HPKE_HEADER_LEN + enc_len + 15,
         ] {
             let res = hpke_open(&recipient_secret, b"ctx", b"", &envelope[..len]);
-            if format {
-                assert!(matches!(res, Err(Error::Format(_))), "{len}: {res:?}");
-            } else {
-                assert!(matches!(res, Err(Error::Auth)), "{len}: {res:?}");
+            assert!(matches!(res, Err(Error::Auth)), "{len}: {res:?}");
+        }
+    }
+}
+
+/// What is not an envelope at all is `Format`, and everything after the magic
+/// is `Auth`, as for a blob (spec/SPEC-answers.md §4), for both KEMs and from
+/// `hpke_open`, `hpke_open_with` and `hpke_upgrade`: data shorter than the
+/// magic or with another magic is `Format`; an envelope cut short of its
+/// header, of version 2, with a `kem_id`, `kdf_id` or `aead_id` krypto does not
+/// know, or cut short of its `enc` is `Auth`. `hpke_open_with` given the other
+/// KEM still answers `Format` for an envelope krypto can read.
+#[test]
+fn not_an_envelope_is_format_and_past_the_magic_is_auth() {
+    let (_, new_public) = hpke_kem_keypair().unwrap();
+    let kems = [(Kem::X25519, Kem::XWing), (Kem::XWing, Kem::X25519)];
+    for ((private, public, enc_len), (kem, other_kem)) in recipients().into_iter().zip(kems) {
+        let envelope = hpke_seal(&public, b"ctx", b"", &secret(b"m")).unwrap();
+        let answers = |input: &[u8]| {
+            [
+                hpke_open(&private, b"ctx", b"", input).map(drop),
+                hpke_open_with(kem, Aead::Aes256Gcm, &private, b"ctx", b"", input).map(drop),
+                hpke_upgrade(&private, &new_public, b"ctx", b"", input).map(drop),
+            ]
+        };
+        for (what, input) in [
+            ("shorter than the magic", envelope[..3].to_vec()),
+            ("another magic", with(&envelope, 0, b"FAFN")),
+        ] {
+            for res in answers(&input) {
+                assert!(
+                    matches!(res, Err(Error::Format(_))),
+                    "{kem:?}, {what}: {res:?}"
+                );
             }
         }
+        for (what, input) in [
+            (
+                "cut short of the header",
+                envelope[..HPKE_HEADER_LEN - 1].to_vec(),
+            ),
+            ("version 2", with(&envelope, 4, &[2])),
+            ("kem_id 0x0010", with(&envelope, 5, &[0x00, 0x10])),
+            ("kdf_id 0x0002", with(&envelope, 7, &[0x00, 0x02])),
+            ("aead_id 0x0001", with(&envelope, 9, &[0x00, 0x01])),
+            (
+                "cut short of enc",
+                envelope[..HPKE_HEADER_LEN + enc_len - 1].to_vec(),
+            ),
+        ] {
+            for res in answers(&input) {
+                assert!(matches!(res, Err(Error::Auth)), "{kem:?}, {what}: {res:?}");
+            }
+        }
+        let res = hpke_open_with(other_kem, Aead::Aes256Gcm, &private, b"ctx", b"", &envelope);
+        assert!(
+            matches!(res, Err(Error::Format(_))),
+            "{kem:?} envelope, {other_kem:?} named: {res:?}"
+        );
     }
 }
 

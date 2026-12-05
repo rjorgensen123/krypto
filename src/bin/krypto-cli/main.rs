@@ -267,8 +267,9 @@ fn help_of(command: &str) -> &'static str {
              SHA-256 fingerprint of an SSH public key. A krypto blob whose header names a\n\
              format version or an algorithm krypto does not know, or whose header is cut\n\
              short, is exit 3, as for open, and so is a version 2 store file whose header\n\
-             is cut short, and a krypto HPKE envelope whose body after enc is shorter\n\
-             than the tag, as for hpke_open. More than 4096 elements in one DER structure\n\
+             is cut short, and a krypto HPKE envelope that is cut short of its header,\n\
+             its enc or its tag, or whose header names a version or an algorithm krypto\n\
+             does not know, as for hpke_open. More than 4096 elements in one DER structure\n\
              it reads, or more than 4096 OpenPGP packets, is exit 1 with no report; an\n\
              OID of more than 4096 arcs is shown as too long. docs/Inspect.md lists what\n\
              it knows."

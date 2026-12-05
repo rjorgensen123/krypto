@@ -59,6 +59,12 @@ Tests for rules that had none, among them envelopes crossing between the library
 `krypto-cli inspect` names an X-Wing public key by its length, `x-wing` is built without its
 `getrandom` feature, and the documents state the stack a thread needs for the hybrid and for HPKE.
 
+### ⚠ Changed — a changed HPKE envelope answers `Auth` *(2026-12-05)*
+
+After the magic `FAFH`, an envelope cut short, an unknown version and an unknown algorithm id answer
+`Auth`, as for a blob; they answered `Format`. Data without the magic, or over a size limit, is still
+`Format`. `krypto-cli inspect` exits 3 for the same cases.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

@@ -27,17 +27,17 @@ The exit code is `0` when it has said what something is, also `not recognized`; 
 blob whose header names a format version or an algorithm krypto does not know, *(0.9.0)* for one
 that starts with `FAFN` but is cut short of its 54-byte header, as for `open`, *(0.9.0)* for a
 version 2 store file cut short of its 109-byte header, and *(0.10.0)* for a krypto HPKE envelope
-whose body after `enc` is shorter than the tag, as for `hpke_open`; `1` when stdin cannot be read
-or stdout cannot be written, as when the reader of a pipe is gone, or *(0.9.0)* when a DER
-structure it reads or an OpenPGP input holds more than 4096 elements; and `2` when stdin is more
-than 64 MiB, or for a wrong call: `inspect` takes no arguments, apart from `--help` and `-h`, which
-print the help. Other changes to a blob or to an HPKE envelope still give a report and exit `0`;
-it takes `open` or `hpke_open`, with the key, to find them. A store file of a version krypto does
-not know, and a version 1 store file cut short of its 37-byte header, are reported with exit `0`:
-`SecretStore::open` answers `Format` for them, not `Auth`. `inspect` reads a store file with its
-own reader, not the library's. *(0.10.0)* An HPKE envelope cut short of its 11-byte header or of
-its `enc`, or whose header names a version or an id krypto does not know, is reported with exit
-`0`, and the report says which: `hpke_open` answers `Format` for them, not `Auth`.
+that starts with `FAFH` but is cut short of its 11-byte header, of its `enc` or of its tag, or
+whose header names a version or an id krypto does not know, as for `hpke_open`; `1` when stdin
+cannot be read or stdout cannot be written, as when the reader of a pipe is gone, or *(0.9.0)*
+when a DER structure it reads or an OpenPGP input holds more than 4096 elements; and `2` when
+stdin is more than 64 MiB, or for a wrong call: `inspect` takes no arguments, apart from `--help`
+and `-h`, which print the help. Other changes to a blob or to an HPKE envelope still give a
+report and exit `0`; it takes `open` or `hpke_open`, with the key, to find them. A store file of a
+version krypto does not know, and a version 1 store file cut short of its 37-byte header, are
+reported with exit `0`: `SecretStore::open` answers `Format` for them, not `Auth`. `inspect` reads
+a store file with its own reader, not the library's. *(0.10.0)* For an HPKE envelope with exit `3`
+the report still shows what the header says, as far as it can be read, and names what is wrong.
 
 The report shows only printable ASCII. Any other character, such as a control character or a letter
 outside ASCII in a label or a name taken from the input, is left out, and the line ends with how

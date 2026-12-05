@@ -32,6 +32,13 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     let recipient_public = krypto::exchange::x25519_public(&recipient).unwrap();
     let envelope = hpke::hpke_seal(&recipient_public, b"ctx/v1", b"aad", &secret).unwrap();
     let other_recipient = SecretBuf::from_vec(vec![0xa5; 32]).unwrap();
+    // The envelope's X25519 header, one byte over the limit for its KEM.
+    let mut over_kem_limit = envelope[..hpke::HPKE_HEADER_LEN].to_vec();
+    let kem_limit = krypto::MAX_DATA_BYTES
+        + hpke::HPKE_HEADER_LEN
+        + hpke::HPKE_X25519_ENC_LEN
+        + hpke::HPKE_TAG_LEN;
+    over_kem_limit.resize(kem_limit + 1, 0);
     // A hybrid signing key one byte short, of the bytes 0x5a.
     let short_hybrid_key = SecretBuf::from_vec(vec![0x5a; 63]).unwrap();
 
@@ -65,7 +72,7 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
             "authentication failure",
         ),
         (
-            hpke::hpke_open(&recipient, b"ctx/v1", b"aad", &envelope[..20]).unwrap_err(),
+            hpke::hpke_open(&recipient, b"ctx/v1", b"aad", &over_kem_limit).unwrap_err(),
             "format error",
         ),
         (

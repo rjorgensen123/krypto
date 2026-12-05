@@ -28,10 +28,10 @@ mod text;
 /// What `inspect` found: a name and the facts about it. `changed` is set for a
 /// krypto blob whose header names a format version or an algorithm krypto does
 /// not know, or whose header is cut short (0.9.0), which is exit 3, as for
-/// `open`, and for a krypto HPKE envelope whose body after `enc` is shorter
-/// than the tag, which is `Auth` at `hpke_open` (0.10.0). `too_deep` is set
-/// where the depth limit kept `inspect` from unwrapping further, and the report
-/// says so (0.8.2).
+/// `open`, and for a krypto HPKE envelope cut short past its magic or whose
+/// header names a version or an algorithm krypto does not know, which is
+/// `Auth` at `hpke_open` (0.10.0). `too_deep` is set where the depth limit kept
+/// `inspect` from unwrapping further, and the report says so (0.8.2).
 pub struct Finding {
     pub what: String,
     pub facts: Vec<(&'static str, String)>,
@@ -358,9 +358,8 @@ fn hpke_id(id: u16, name: Option<&str>) -> String {
 /// 11-byte header, `enc`, then `ciphertext || tag`. The header's version and
 /// ids are shown, `enc`, the ciphertext and the tag only by their lengths. What
 /// is wrong is said, and the envelope is flagged changed where `hpke_open`
-/// answers `Auth` without a key, for a body after `enc` shorter than the tag;
-/// cut short of the header or of `enc`, or an unknown version or id, is
-/// `Format` there and is not flagged (0.10.0).
+/// answers `Auth` without a key: cut short of the header, of `enc` or of the
+/// tag, or an unknown version or id, as a blob is (0.10.0).
 fn hpke_envelope(input: &[u8]) -> Option<Finding> {
     // The layout version: the only one krypto writes and reads.
     const VERSION: u8 = 1;
@@ -369,8 +368,16 @@ fn hpke_envelope(input: &[u8]) -> Option<Finding> {
     }
     let found = Finding::new("krypto HPKE envelope (krypto::hpke::hpke_seal)");
     let cut_short = |have: usize, want: usize| format!("cut short: {have} of {want} bytes");
+    // Past the magic, each fault below is `Auth` at `hpke_open`: flagged
+    // changed, as a blob's are.
+    let changed = |mut found: Finding| {
+        found.changed = true;
+        found
+    };
     if input.len() < HPKE_HEADER_LEN {
-        return Some(found.fact("header", cut_short(input.len(), HPKE_HEADER_LEN)));
+        return Some(changed(
+            found.fact("header", cut_short(input.len(), HPKE_HEADER_LEN)),
+        ));
     }
     let (header, rest) = input.split_at(HPKE_HEADER_LEN);
     let version = header[4];
@@ -378,7 +385,9 @@ fn hpke_envelope(input: &[u8]) -> Option<Finding> {
     // A version this krypto does not know: its layout is not known either, so
     // nothing past the version byte is read.
     if version != VERSION {
-        return Some(found.fact("header", format!("unknown envelope version {version}")));
+        return Some(changed(
+            found.fact("header", format!("unknown envelope version {version}")),
+        ));
     }
     let id_at = |at: usize| u16::from_be_bytes([header[at], header[at + 1]]);
     let (kem_id, kdf_id, aead_id) = (id_at(5), id_at(7), id_at(9));
@@ -392,21 +401,19 @@ fn hpke_envelope(input: &[u8]) -> Option<Finding> {
     // An id this krypto does not know: nothing past the header is read, as
     // `hpke_open` reads no further, and the line of that id says so.
     let (Some((_, _, enc_len)), Some(_), Some((_, _, tag_len))) = (kem, kdf, aead) else {
-        return Some(found);
+        return Some(changed(found));
     };
     let (enc_len, tag_len) = (*enc_len, *tag_len);
     if rest.len() < enc_len {
-        return Some(found.fact("enc", cut_short(rest.len(), enc_len)));
+        return Some(changed(found.fact("enc", cut_short(rest.len(), enc_len))));
     }
     let body = rest.len() - enc_len;
-    // A body shorter than the tag is a changed envelope: `Auth` at
-    // `hpke_open`, flagged changed here as a blob cut short of its header is.
     if body < tag_len {
-        let mut found = found
-            .fact("enc", format!("{enc_len} bytes"))
-            .fact("tag", cut_short(body, tag_len));
-        found.changed = true;
-        return Some(found);
+        return Some(changed(
+            found
+                .fact("enc", format!("{enc_len} bytes"))
+                .fact("tag", cut_short(body, tag_len)),
+        ));
     }
     Some(
         found

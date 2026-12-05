@@ -419,7 +419,7 @@ def test_hpke_seal_open():
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"secret message"
     with pytest.raises(k.AuthError):
         hpke.hpke_open(secret, b"test/hpke", b"other", envelope)
-    with pytest.raises(k.FormatError):
+    with pytest.raises(k.AuthError):
         hpke.hpke_open(secret, b"test/hpke", b"aad", envelope[:10])
 
 

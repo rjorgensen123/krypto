@@ -71,6 +71,11 @@ format:
 - **A blob** (SPEC-blob). Not a blob at all, or larger than a blob can be, is `Format`.
   Everything after the magic is `Auth`: a blob cut short, an unknown version or algorithm, any
   changed byte, and a key that does not fit, which cannot be told from a change.
+- **An HPKE envelope** (SPEC-hpke). As for a blob: not an envelope at all, or larger than an
+  envelope can be, is `Format`, and everything after the magic is `Auth`: an envelope cut
+  short, an unknown version or algorithm id, any changed byte, and a key that does not fit.
+  An open that names its algorithms answers `Format` for an envelope that names others it
+  knows, as a store opened with a named version does.
 - **A store file** (SPEC-secretstore). An unknown version byte is `Format`: krypto does not
   know how a version it has never seen authenticates itself. A version 1 file has nothing that
   covers the file as a whole, so a cut or malformed version 1 file is `Format`. In a version 2
@@ -88,6 +93,7 @@ what would be `Auth` into another answer:
 | Change | Answer |
 |---|---|
 | a blob made larger than its size limit, with a changed magic, or cut to less than its magic | `Format` |
+| an HPKE envelope made larger than its size limit, with a changed magic, or cut to less than its magic; and, under an open that names its algorithms, with an id changed to another algorithm krypto offers | `Format` |
 | a store file with a changed magic, cut to less than its magic and version, of an unknown version or another version than the open names, over its size limit, or replaced by a directory, a named pipe or a device | `Format` |
 | a broken version 1 store file, an entry that is no longer a blob included | `Format` |
 | a password hash changed until it no longer reads | `Format` |
@@ -157,4 +163,4 @@ Outside krypto: none.
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
-| 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context) |
+| 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |

@@ -42,11 +42,16 @@
 //! key by its own means.
 //!
 //! Private keys and the plaintext cross the API only as [`SecretBuf`]; the
-//! shared secret and the traffic key are held in locked memory. Open failure is
-//! [`Error::Auth`], and so is a body shorter than the tag; a malformed envelope
-//! — not starting with `FAFH`, cut short of its header or its `enc`, an unknown
-//! version or algorithm id, over the limit — is [`Error::Format`]. No input
-//! makes the library panic.
+//! shared secret and the traffic key are held in locked memory. Data that is
+//! not an envelope at all, shorter than the 4-byte magic or not starting with
+//! `FAFH`, is [`Error::Format`], and so is an envelope larger than an envelope
+//! can be: over [`MAX_HPKE_ENVELOPE_BYTES`], or over the limit for the KEM its
+//! header names. Past the magic, every other fault of an envelope is
+//! [`Error::Auth`], as for a blob: cut short of its header, its `enc` or its
+//! tag, an unknown version or algorithm id, or any changed byte; so is the
+//! wrong private key. The caller's own input out of bounds is `Format`, and so
+//! is an envelope that names other algorithms krypto knows than
+//! [`hpke_open_with`] is given. No input makes the library panic.
 
 use aes_gcm::aead::{Aead as _, KeyInit, Nonce, Payload};
 use aes_gcm::Aes256Gcm;
@@ -559,15 +564,17 @@ fn seal_envelope(
 ///
 /// The checks, in this order: an envelope over [`MAX_HPKE_ENVELOPE_BYTES`] is
 /// `Format`; shorter than 4 bytes or not starting with `FAFH`, `Format`; cut
-/// short of the 11-byte header, `Format`; a version other than 1, `Format`; a
-/// `kem_id`, `kdf_id` or `aead_id` not in its list, `Format`; longer than
+/// short of the 11-byte header, `Auth`; a version other than 1, `Auth`; a
+/// `kem_id`, `kdf_id` or `aead_id` not in its list, `Auth`; longer than
 /// [`MAX_DATA_BYTES`] with the header, the `enc` of the named KEM and the tag,
 /// `Format`; `info` empty or over [`MAX_DERIVE_INPUT_BYTES`], or `aad` over
 /// [`MAX_AAD_BYTES`], `Format`; cut short of the `enc` of the named KEM,
-/// `Format`; a body after `enc` shorter than the tag, `Auth`. Then a private
-/// key of the wrong length for the named KEM is `Format`, and a wrong key, a
+/// `Auth`; a body after `enc` shorter than the tag, `Auth`. Then a private key
+/// of the wrong length for the named KEM is `Format`, and a wrong key, a
 /// non-contributory `enc`, a changed header, `enc` or body, or an `info` or
-/// `aad` other than at sealing is `Auth`.
+/// `aad` other than at sealing is `Auth`. Past the magic, a fault of the
+/// envelope is `Auth`, as for a blob, except an envelope over the limit for
+/// its KEM.
 pub fn hpke_open(
     recipient_secret: &SecretBuf,
     info: &[u8],
@@ -579,9 +586,11 @@ pub fn hpke_open(
 
 /// Open an envelope only if its header names `kem` and `aead`: [`hpke_open`],
 /// with one more check right after the ids in the header have been found in
-/// their lists, where a `kem_id` or `aead_id` other than the named one is
-/// `Format`. A read-only algorithm can be named, since reading is never
-/// refused. Every other check and error is that of `hpke_open`, in its order.
+/// their lists, where a `kem_id` or `aead_id` krypto knows but other than the
+/// named one is `Format`; an id that is not in its list is `Auth` before that,
+/// as in `hpke_open`. A read-only algorithm can be named, since reading is
+/// never refused. Every other check and error is that of `hpke_open`, in its
+/// order.
 pub fn hpke_open_with(
     kem: Kem,
     aead: Aead,
@@ -675,38 +684,23 @@ fn read_envelope<'a>(
             "not a krypto HPKE envelope: wrong magic (not FAFH)".into(),
         ));
     }
+    // Past the magic, a header cut short, an unknown version or id, and an
+    // `enc` cut short are changes to an envelope: `Auth`, as for a blob, so
+    // whoever made them does not choose the answer.
     if envelope.len() < HPKE_HEADER_LEN {
-        return Err(Error::Format(format!(
-            "envelope is {} bytes, cut short of its {HPKE_HEADER_LEN}-byte header",
-            envelope.len()
-        )));
+        return Err(Error::Auth);
     }
     let (header, rest) = envelope.split_at(HPKE_HEADER_LEN);
     if header[4] != FORMAT_VER {
-        return Err(Error::Format(format!(
-            "unknown envelope version {}",
-            header[4]
-        )));
+        return Err(Error::Auth);
     }
     let kem_id = u16::from_be_bytes([header[5], header[6]]);
     let kdf_id = u16::from_be_bytes([header[7], header[8]]);
     let aead_id = u16::from_be_bytes([header[9], header[10]]);
     let suite = Suite {
-        kem: Kem::from_id(kem_id).ok_or_else(|| {
-            Error::Format(format!(
-                "unknown KEM id in the envelope header: kem_id={kem_id:#06x}"
-            ))
-        })?,
-        kdf: Kdf::from_id(kdf_id).ok_or_else(|| {
-            Error::Format(format!(
-                "unknown KDF id in the envelope header: kdf_id={kdf_id:#06x}"
-            ))
-        })?,
-        aead: Aead::from_id(aead_id).ok_or_else(|| {
-            Error::Format(format!(
-                "unknown AEAD id in the envelope header: aead_id={aead_id:#06x}"
-            ))
-        })?,
+        kem: Kem::from_id(kem_id).ok_or(Error::Auth)?,
+        kdf: Kdf::from_id(kdf_id).ok_or(Error::Auth)?,
+        aead: Aead::from_id(aead_id).ok_or(Error::Auth)?,
     };
     if let Some((kem, aead)) = named {
         if suite.kem != kem {
@@ -743,10 +737,7 @@ fn read_envelope<'a>(
     check_aad(aad)?;
     let enc_len = suite.kem.enc_len();
     if rest.len() < enc_len {
-        return Err(Error::Format(format!(
-            "envelope is {} bytes, cut short of the {enc_len}-byte `enc` of kem_id={kem_id:#06x}",
-            envelope.len()
-        )));
+        return Err(Error::Auth);
     }
     let (enc, body) = rest.split_at(enc_len);
     // A body cut short of the tag is a changed envelope: `Auth`, as for blobs.

@@ -91,9 +91,9 @@ one master key, also across installations; and that a store is there, from its l
   stores. Without the caller's comparison of the store's key id, another store's file under the
   same master key opens, and so does a copy from before a rotation to the same master key.
 
-**The answer a change gives.** In a blob every change past the magic is `Auth`, except a blob
-made larger than its size limit; there, and outside the blob, a writer can sometimes get
-another answer (SPEC-answers lists where). A caller that stores krypto's data where others can
+**The answer a change gives.** In a blob and in an HPKE envelope every change past the magic
+is `Auth`, except data made larger than its size limit; there, and outside these two, a writer
+can sometimes get another answer (SPEC-answers lists where). A caller that stores krypto's data where others can
 write treats an unexpected `Format`, `WrongKey` or `Io` on data it wrote itself as a warning.
 
 What krypto does not detect:
