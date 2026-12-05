@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use krypto::password::{self, Preset};
-use krypto::{Alg, Error, MasterKey, SecretBuf, SecretStore, SecretString};
+use krypto::{sign, Alg, Error, MasterKey, SecretBuf, SecretStore, SecretString};
 
 /// Exit code of a child that found the kernel's call in use and saw what it
 /// must give.
@@ -133,9 +133,9 @@ fn random_bytes_work() -> Result<(), String> {
     Ok(())
 }
 
-/// `SecretBuf::random`, `random_bytes`, `seal`, `password::hash` and creating
-/// a new store at `store` each answer `Hardening`, saying the source was
-/// closed.
+/// `SecretBuf::random`, `random_bytes`, `seal`, `password::hash`, a new hybrid
+/// key pair, a hybrid signature and creating a new store at `store` each
+/// answer `Hardening`, saying the source was closed.
 fn every_request_refused(when: &str, store: &Path) -> Result<(), String> {
     let refused = |what: &str, got: Result<(), Error>| match got {
         Err(Error::Hardening(m)) if m.contains(SOURCE_CLOSED) => Ok(()),
@@ -159,6 +159,15 @@ fn every_request_refused(when: &str, store: &Path) -> Result<(), String> {
     refused(
         "password::hash",
         password::hash(&pw, Preset::Interactive).map(|_| ()),
+    )?;
+    let hybrid_key = SecretBuf::from_vec(vec![7; 64]).map_err(|e| format!("{e:?}"))?;
+    refused(
+        "a hybrid key pair",
+        sign::mldsa65_ed25519_keypair().map(|_| ()),
+    )?;
+    refused(
+        "a hybrid signature",
+        sign::mldsa65_ed25519_sign(&hybrid_key, b"", b"m").map(|_| ()),
     )?;
     refused("a new store", SecretStore::open(store, &mk).map(|_| ()))?;
     Ok(())

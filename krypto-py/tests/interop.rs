@@ -208,6 +208,13 @@ fn passwords_signatures_and_key_agreement_cross_both_ways() {
         "rust/p256.sig",
         &sign::ecdsa_p256_sign(&pkcs8, &message).unwrap(),
     );
+    let (hybrid_private, hybrid_public) = sign::mldsa65_ed25519_keypair().unwrap();
+    hybrid_private.expose(|b| dir.write("rust/mldsa65-ed25519.private", b));
+    dir.write("rust/mldsa65-ed25519.public", &hybrid_public);
+    dir.write(
+        "rust/mldsa65-ed25519.sig",
+        &sign::mldsa65_ed25519_sign(&hybrid_private, CONTEXT, &message).unwrap(),
+    );
     let (x_secret, x_public) = exchange::x25519_keypair().unwrap();
     dir.write("rust/x25519.public", &x_public);
 
@@ -227,6 +234,22 @@ fn passwords_signatures_and_key_agreement_cross_both_ways() {
         &dir.read("python/p256.sig"),
     )
     .unwrap();
+    sign::mldsa65_ed25519_verify(
+        &dir.read("python/mldsa65-ed25519.public"),
+        CONTEXT,
+        &message,
+        &dir.read("python/mldsa65-ed25519.sig"),
+    )
+    .unwrap();
+    // The hybrid signs randomized, so Python's signature with Rust's key is
+    // verified, not compared.
+    sign::mldsa65_ed25519_verify(
+        &hybrid_public,
+        CONTEXT,
+        &message,
+        &dir.read("python/mldsa65-ed25519.sig-of-rust"),
+    )
+    .unwrap();
     exchange::x25519_shared(&x_secret, &dir.read("python/x25519.public"))
         .unwrap()
         .expose(|s| assert_eq!(s, dir.read("python/x25519.shared"), "x25519"));
@@ -238,6 +261,10 @@ fn passwords_signatures_and_key_agreement_cross_both_ways() {
     assert_eq!(dir.read("python/ed25519.public-of-rust"), ed_public);
     assert_eq!(dir.read("python/ed25519.sig-of-rust"), ed_sig);
     assert_eq!(dir.read("python/p256.public-of-rust"), p256_public);
+    assert_eq!(
+        dir.read("python/mldsa65-ed25519.public-of-rust"),
+        hybrid_public
+    );
     assert_eq!(dir.read("python/sha256"), krypto::sha256(&message));
     assert_eq!(
         dir.read("python/hex"),

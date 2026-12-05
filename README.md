@@ -15,7 +15,7 @@ and at rest: locked secret types, AEAD with a self-describing blob format and ca
 associated data, HKDF key derivation, keyed MACs, an encrypted key-value store (file format
 version 2 authenticates the whole file), key rotation (`reseal`, `SecretStore::rotate`),
 argon2id password hashing/derivation, signatures
-(Ed25519, ECDSA P-256 — ring-compatible), X25519 key agreement, HPKE (RFC 9180) base-mode
+(the ML-DSA-65 with Ed25519 hybrid; Ed25519, ECDSA P-256 — ring-compatible), X25519 key agreement, HPKE (RFC 9180) base-mode
 envelopes to a public key, canonical hex/base64/SHA-256/`ct_eq`
 utilities and process hardening. A thin, opinionated wrapper around established primitives — **no cryptography of our
 own is implemented**.

@@ -778,6 +778,45 @@ fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> PyRe
 }
 
 #[pyfunction]
+fn mldsa65_ed25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
+    Ok(keypair(
+        py,
+        krypto::sign::mldsa65_ed25519_keypair().map_err(err)?,
+    ))
+}
+
+#[pyfunction]
+fn mldsa65_ed25519_public<'py>(
+    py: Python<'py>,
+    private: &SecretBuf,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let p = private.with(|s| krypto::sign::mldsa65_ed25519_public(s).map_err(err))?;
+    Ok(PyBytes::new(py, &p))
+}
+
+#[pyfunction]
+fn mldsa65_ed25519_sign<'py>(
+    py: Python<'py>,
+    private: &SecretBuf,
+    context: &[u8],
+    message: &[u8],
+) -> PyResult<Bound<'py, PyBytes>> {
+    let sig =
+        private.with(|s| krypto::sign::mldsa65_ed25519_sign(s, context, message).map_err(err))?;
+    Ok(PyBytes::new(py, &sig))
+}
+
+#[pyfunction]
+fn mldsa65_ed25519_verify(
+    public: &[u8],
+    context: &[u8],
+    message: &[u8],
+    signature: &[u8],
+) -> PyResult<()> {
+    krypto::sign::mldsa65_ed25519_verify(public, context, message, signature).map_err(err)
+}
+
+#[pyfunction]
 fn x25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBytes>)> {
     let (s, p) = krypto::exchange::x25519_keypair().map_err(err)?;
     Ok(keypair(py, (s, p.to_vec())))
@@ -1063,6 +1102,22 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
             "MAX_ECDSA_P256_PKCS8_BYTES",
             krypto::sign::MAX_ECDSA_P256_PKCS8_BYTES,
         )?;
+        s.add(
+            "MLDSA65_ED25519_PRIVATE_LEN",
+            krypto::sign::MLDSA65_ED25519_PRIVATE_LEN,
+        )?;
+        s.add(
+            "MLDSA65_ED25519_PUBLIC_LEN",
+            krypto::sign::MLDSA65_ED25519_PUBLIC_LEN,
+        )?;
+        s.add(
+            "MLDSA65_ED25519_SIG_LEN",
+            krypto::sign::MLDSA65_ED25519_SIG_LEN,
+        )?;
+        s.add(
+            "MLDSA65_ED25519_MAX_CONTEXT_BYTES",
+            krypto::sign::MLDSA65_ED25519_MAX_CONTEXT_BYTES,
+        )?;
         s.add_function(wrap_pyfunction!(ed25519_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(ed25519_public, s)?)?;
         s.add_function(wrap_pyfunction!(ed25519_sign, s)?)?;
@@ -1071,7 +1126,11 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add_function(wrap_pyfunction!(ecdsa_p256_keypair, s)?)?;
         s.add_function(wrap_pyfunction!(ecdsa_p256_public, s)?)?;
         s.add_function(wrap_pyfunction!(ecdsa_p256_sign, s)?)?;
-        s.add_function(wrap_pyfunction!(ecdsa_p256_verify, s)?)
+        s.add_function(wrap_pyfunction!(ecdsa_p256_verify, s)?)?;
+        s.add_function(wrap_pyfunction!(mldsa65_ed25519_keypair, s)?)?;
+        s.add_function(wrap_pyfunction!(mldsa65_ed25519_public, s)?)?;
+        s.add_function(wrap_pyfunction!(mldsa65_ed25519_sign, s)?)?;
+        s.add_function(wrap_pyfunction!(mldsa65_ed25519_verify, s)?)
     })?;
     submodule(m, "exchange", |s| {
         s.add("X25519_KEY_LEN", krypto::exchange::X25519_KEY_LEN)?;

@@ -479,6 +479,20 @@ def test_ed25519_verify_and_verify_relaxed():
         sign.ed25519_verify_relaxed(weak, message, forged)
 
 
+def test_mldsa65_ed25519_sign_and_verify():
+    """The hybrid signature (0.10.0): a key pair signs and verifies under a
+    context; another context is `AuthError`, a context over 255 bytes
+    `FormatError`."""
+    private, public = sign.mldsa65_ed25519_keypair()
+    assert sign.mldsa65_ed25519_public(private) == public
+    sig = sign.mldsa65_ed25519_sign(private, b"example/v1", b"message")
+    sign.mldsa65_ed25519_verify(public, b"example/v1", b"message", sig)
+    with pytest.raises(k.AuthError):
+        sign.mldsa65_ed25519_verify(public, b"example/v2", b"message", sig)
+    with pytest.raises(k.FormatError):
+        sign.mldsa65_ed25519_sign(private, bytes(256), b"message")
+
+
 def test_encodings_and_utilities():
     assert k.sha256(b"abc").hex() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     assert hex.encode(b"\x01\xab") == "01ab" and hex.decode("01ab") == b"\x01\xab"
@@ -499,6 +513,8 @@ def test_the_limits_are_rusts(tmp_path):
     assert (password.MAX_PASSWORD_BYTES, password.MAX_PHC_BYTES) == (1024, 512)
     assert (sign.MAX_ECDSA_P256_PUBLIC_BYTES, sign.MAX_ECDSA_P256_SIG_BYTES,
             sign.MAX_ECDSA_P256_PKCS8_BYTES) == (65, 72, 512)
+    assert (sign.MLDSA65_ED25519_PRIVATE_LEN, sign.MLDSA65_ED25519_PUBLIC_LEN, sign.MLDSA65_ED25519_SIG_LEN,
+            sign.MLDSA65_ED25519_MAX_CONTEXT_BYTES) == (64, 1984, 3373, 255)
     over = bytes(k.MAX_DATA_BYTES + 1)
     for encode in (hex.encode, base64.encode, base64.encode_nopad):
         with pytest.raises(k.FormatError):

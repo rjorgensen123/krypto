@@ -8,7 +8,8 @@
 
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair, ed25519_sign,
-    ed25519_verify, ed25519_verify_relaxed,
+    ed25519_verify, ed25519_verify_relaxed, mldsa65_ed25519_keypair, mldsa65_ed25519_sign,
+    mldsa65_ed25519_verify,
 };
 use krypto::{
     base64, blob_key_id, hex, hmac_sha256, open, open_with_aad, reseal, reseal_with_aad, seal,
@@ -72,6 +73,21 @@ fn data_over_max_data_bytes_gives_format() {
     assert!(
         is_format(ecdsa_p256_verify(&p256_public, data, &sig)),
         "ecdsa_p256_verify"
+    );
+    let (hybrid_private, hybrid_public) = mldsa65_ed25519_keypair().unwrap();
+    let hybrid_sig = mldsa65_ed25519_sign(&hybrid_private, b"", b"m").unwrap();
+    assert!(
+        is_format(mldsa65_ed25519_sign(&hybrid_private, b"", data)),
+        "mldsa65_ed25519_sign"
+    );
+    assert!(
+        is_format(mldsa65_ed25519_verify(
+            &hybrid_public,
+            b"",
+            data,
+            &hybrid_sig
+        )),
+        "mldsa65_ed25519_verify"
     );
     assert!(is_format(hex::encode(data)), "hex::encode");
     assert!(is_format(base64::encode(data)), "base64::encode");

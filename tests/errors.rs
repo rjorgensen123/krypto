@@ -2,7 +2,7 @@
 //! Error messages (0.8.0): each kind says what went wrong, and none carries
 //! key material or plaintext. `krypto-py` raises them with the same text.
 
-use krypto::{hpke, Alg, Error, MasterKey, SecretBuf, SecretStore};
+use krypto::{hpke, sign, Alg, Error, MasterKey, SecretBuf, SecretStore};
 
 const PLAINTEXT: &str = "plaintext that must never show";
 
@@ -32,8 +32,10 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     let recipient_public = krypto::exchange::x25519_public(&recipient).unwrap();
     let envelope = hpke::hpke_seal(&recipient_public, b"ctx/v1", b"aad", &secret).unwrap();
     let other_recipient = SecretBuf::from_vec(vec![0xa5; 32]).unwrap();
+    // A hybrid signing key one byte short, of the bytes 0x5a.
+    let short_hybrid_key = SecretBuf::from_vec(vec![0x5a; 63]).unwrap();
 
-    let cases: [(Error, &str); 12] = [
+    let cases: [(Error, &str); 13] = [
         (
             krypto::open(&other, &blob).unwrap_err(),
             "authentication failure",
@@ -84,6 +86,11 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
         ),
         (
             hpke::hpke_upgrade(&recipient, &recipient_public, b"ctx/v1", b"aad", &envelope)
+                .unwrap_err(),
+            "format error",
+        ),
+        (
+            sign::mldsa65_ed25519_sign(&short_hybrid_key, b"ctx/v1", PLAINTEXT.as_bytes())
                 .unwrap_err(),
             "format error",
         ),

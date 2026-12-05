@@ -146,7 +146,8 @@ What remains with the caller:
   read from a file and the ML-DSA key expanded for a hybrid signature or key pair are in
   ordinary memory for the length of the operation, and that buffer is then wiped (SPEC-memory).
 - **The stack is overwritten** after the operations SPEC-memory names: a measure, not a
-  guarantee, sized on the supported platform, and not done after signing or key agreement.
+  guarantee, sized on the supported platform, and not done after signing with Ed25519 or
+  ECDSA, or after key agreement.
 
 What is not covered: copies the caller makes; in Python, the interpreter's copies; registers
 and suspend-to-disk images; a forked child, whose copies of locked pages are not locked; the

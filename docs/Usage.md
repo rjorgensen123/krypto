@@ -103,8 +103,10 @@ its copy of the key, and HKDF's state is an HMAC over SHA-256, which is wiped. A
 its initial and final hash; its working memory is 64 to 320 MiB of ordinary memory per call, not
 locked and not kept out of core dumps. *(0.9.0)* `password::derive_key` overwrites it with zeros
 before releasing it, while `hash` and `verify` release it unwiped. It is a measure, not a
-guarantee: what is left depends on the compiler, the build and the platform. Signing and key
-exchange are not covered. krypto recommends the Linux kernel setting `init_on_free=1`, which wipes
+guarantee: what is left depends on the compiler, the build and the platform. *(0.10.0)* The stack
+is also overwritten after making a hybrid key pair, giving the public key of a hybrid private key
+and signing with one; signing with Ed25519 or ECDSA and key exchange are not covered. krypto
+recommends the Linux kernel setting `init_on_free=1`, which wipes
 memory when it goes back to the kernel; whoever runs the machine sets it on the kernel command
 line, and krypto cannot set it ([API](API.md#harden--process-hardening)).
 
@@ -500,6 +502,25 @@ signature layer lives here, so you do not pull in a separate crypto library:
 ```rust
 use krypto::sign;
 
+// ML-DSA-65 with Ed25519 — the hybrid, the signature for new use (0.10.0)
+let (private, public) = sign::mldsa65_ed25519_keypair()?;
+let sig = sign::mldsa65_ed25519_sign(&private, b"my-app/release/v1", message)?;
+sign::mldsa65_ed25519_verify(&public, b"my-app/release/v1", message, &sig)?;   // Auth if it does not hold
+```
+
+*(0.10.0)* **The hybrid** carries an ML-DSA-65 signature and an Ed25519 signature, and verifies
+only if both hold. RFC 10073 states that, in general, a signature cannot be forged for a message
+that was not signed if that holds for at least one of the two and SHA-512 is collision resistant.
+The context, at most 255 bytes and possibly empty, is part of what is signed: a signature made for
+one use does not verify for another, so a key that signs more than one kind of thing uses a
+different context for each. A hybrid key pair is new, both halves made fresh, so an existing
+Ed25519 key is not taken into one. The private key is 64 bytes, the public key 1984 and a
+signature 3373 (`sign::MLDSA65_ED25519_*`). The bytes of a hybrid signature do not identify it:
+two signatures over the same message differ, so they are not used as a name or to detect a repeat.
+
+```rust
+use krypto::sign;
+
 // Ed25519 — raw 32-byte keys, the form public keys are usually distributed in
 let (seed, public) = sign::ed25519_keypair()?;
 let sig = sign::ed25519_sign(&seed, message)?;
@@ -511,8 +532,10 @@ let der = sign::ecdsa_p256_sign(&pkcs8, message)?;
 sign::ecdsa_p256_verify(&sec1_public, message, &der)?;
 ```
 
-Private keys live in `SecretBuf` like everything else secret. A malformed key/signature gives
-`Format`; a signature that does not hold gives `Auth` — the same split as everywhere else.
+Private keys live in `SecretBuf` like everything else secret. A key or a signature of the wrong
+length or encoding gives `Format`; a signature of the right form that does not hold gives `Auth`,
+and for the hybrid that includes one whose ML-DSA half does not decode — the same split as
+everywhere else.
 *(0.9.0)* A message is at most `MAX_DATA_BYTES` (64 MiB), and for P-256 the public key at most 65
 bytes, the signature 72 and the PKCS#8 private key 512 (`sign::MAX_ECDSA_P256_*`); more gives
 `Format`.

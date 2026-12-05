@@ -12,6 +12,14 @@ The specification makes ML-DSA-65 with Ed25519 (RFC 10073) krypto's signature fo
 Ed25519 and ECDSA P-256, used alone, as on the way out: they work as before for now, and a later
 version of krypto takes them out. The hybrid is specified before it is in the code.
 
+### Added — a hybrid signature: ML-DSA-65 with Ed25519 *(2026-12-05)*
+
+A signature with an ML-DSA-65 half and an Ed25519 half, after RFC 10073, for new use:
+`sign::mldsa65_ed25519_keypair`, `mldsa65_ed25519_public`, `mldsa65_ed25519_sign` and
+`mldsa65_ed25519_verify`, in the library and in krypto-py. Both halves must verify, and a context of up
+to 255 bytes separates uses. Tested against the RFC's vector; the stack is overwritten after the
+operations that use the private key. The new dependency is `ml-dsa`.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

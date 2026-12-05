@@ -72,6 +72,15 @@ def keys(d):
     (out / "p256.public").write_bytes(own_p256_public)
     (out / "p256.sig").write_bytes(sign.ecdsa_p256_sign(own_pkcs8, message))
 
+    hybrid = k.SecretBuf.from_vec((rust / "mldsa65-ed25519.private").read_bytes())
+    sign.mldsa65_ed25519_verify((rust / "mldsa65-ed25519.public").read_bytes(), CONTEXT, message,
+                                (rust / "mldsa65-ed25519.sig").read_bytes())
+    (out / "mldsa65-ed25519.public-of-rust").write_bytes(sign.mldsa65_ed25519_public(hybrid))
+    (out / "mldsa65-ed25519.sig-of-rust").write_bytes(sign.mldsa65_ed25519_sign(hybrid, CONTEXT, message))
+    own_hybrid, own_hybrid_public = sign.mldsa65_ed25519_keypair()
+    (out / "mldsa65-ed25519.public").write_bytes(own_hybrid_public)
+    (out / "mldsa65-ed25519.sig").write_bytes(sign.mldsa65_ed25519_sign(own_hybrid, CONTEXT, message))
+
     x_secret, x_public = exchange.x25519_keypair()
     (out / "x25519.public").write_bytes(x_public)
     shared = exchange.x25519_shared(x_secret, (rust / "x25519.public").read_bytes())

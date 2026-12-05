@@ -98,10 +98,11 @@ ciphers other than AEGIS-256, the keyed hash and SHA-256 wipe the keys and state
 hold. AEGIS-256 offers none, and the password function wipes only its first and last hash.
 
 **The stack is overwritten** after sealing, opening, deriving a key, computing a keyed hash,
-and hashing or checking a password or deriving a key from one. This is a measure, not a
-guarantee: the amount overwritten was measured on Linux on x86_64, and another compiler, build
-or processor may leave copies beyond it. Signing and key agreement are not followed by an
-overwrite.
+and hashing or checking a password or deriving a key from one, and after the three operations
+of the hybrid signature that use the private key: making a key pair, giving the public key of
+a private key, and signing. This is a measure, not a guarantee: the amount overwritten was
+measured on Linux on x86_64, and another compiler, build or processor may leave copies beyond
+it. Signing with Ed25519 or ECDSA and key agreement are not followed by an overwrite.
 
 **The working memory of the password function** is 64 to 320 MiB of ordinary memory per call,
 not locked and not kept out of dumps. When a key is derived from a password, krypto holds that

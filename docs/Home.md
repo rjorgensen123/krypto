@@ -38,7 +38,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Store and check passwords** | the check takes as long whether the password is right or wrong |
 | **Unlock data with a password** | the key is derived, and no password hash is stored beside the data; the encrypted data itself can still be used to test guesses |
 | **Put a seal on something** | so it can be proven unchanged afterwards |
-| **Sign and verify** | Ed25519 and ECDSA P-256 — prove a message came from you |
+| **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), Ed25519 and ECDSA P-256 — prove a message came from you |
 | **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes |
 | **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
@@ -86,6 +86,7 @@ their own variant. Here is what actually runs, with a reference for each:
 | Key derivation | HKDF (with SHA-256) | [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) |
 | Hash | SHA-256 (SHA-2) | [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) |
 | Password hashing and key derivation | Argon2id | [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) |
+| Signatures — **for new use** | ML-DSA-65 with Ed25519, the hybrid (`id-MLDSA65-Ed25519-SHA512`) | [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) · ML-DSA: [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) |
 | Signatures | Ed25519 | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
 | Signatures | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
 | Key agreement | X25519 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |

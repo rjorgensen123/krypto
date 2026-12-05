@@ -100,7 +100,8 @@ given there.
 
 **In memory.** The private key is the two seeds. To make a key pair, to give the public key
 of a private key and to sign, the ML-DSA key is expanded from its seed; the expanded key is in
-ordinary memory for the length of the operation and is then wiped (SPEC-memory).
+ordinary memory for the length of the operation and is then wiped, and the stack is
+overwritten after each of the three (SPEC-memory).
 
 ### 2.2 Ed25519 and ECDSA over P-256
 
