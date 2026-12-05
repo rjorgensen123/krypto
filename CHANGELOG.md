@@ -4,7 +4,7 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0]
+## [0.10.0-rc2]
 
 ### ⚠ Changed — the specification: a hybrid signature for new use; Ed25519 and ECDSA P-256 on the way out *(2026-12-05)*
 
