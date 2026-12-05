@@ -15,6 +15,7 @@ use krypto::hpke::{
     HPKE_AEAD_AES256GCM_ID, HPKE_ENC_LEN, HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_ID,
     HPKE_KEM_XWING_ID, HPKE_TAG_LEN, HPKE_XWING_ENC_LEN,
 };
+use krypto::sign::{MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN};
 use krypto::{base64, blob_key_id, hex};
 
 mod der;
@@ -627,11 +628,29 @@ fn by_length(input: &[u8]) -> Option<Finding> {
         )),
         64 => Some(Finding::new("64 bytes").fact(
             "could be",
-            "an Ed25519 signature or a SHA-512 hash, or other data",
+            "an Ed25519 signature, an ML-DSA-65 with Ed25519 private key (krypto's hybrid \
+             signature) or a SHA-512 hash, or other data",
         )),
         65 if input[0] == 0x04 => Some(
             Finding::new("ECDSA P-256 public key (SEC1, uncompressed)")
                 .fact("note", "by its length and first byte only"),
+        ),
+        // The hybrid signature's public key and signature (0.10.0).
+        MLDSA65_ED25519_PUBLIC_LEN => Some(
+            Finding::new(format!("{MLDSA65_ED25519_PUBLIC_LEN} bytes"))
+                .fact(
+                    "could be",
+                    "an ML-DSA-65 with Ed25519 public key (krypto's hybrid signature)",
+                )
+                .fact("note", "by its length only"),
+        ),
+        MLDSA65_ED25519_SIG_LEN => Some(
+            Finding::new(format!("{MLDSA65_ED25519_SIG_LEN} bytes"))
+                .fact(
+                    "could be",
+                    "an ML-DSA-65 with Ed25519 signature (krypto's hybrid signature)",
+                )
+                .fact("note", "by its length only"),
         ),
         n => text::hash_by_length(n)
             .map(|hash| Finding::new(format!("{n} bytes")).fact("could be", hash)),

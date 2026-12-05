@@ -309,6 +309,20 @@ fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
     }
 }
 
+/// `inspect` names the hybrid signature's public key (1984 bytes) and
+/// signature (3373 bytes) by their length only (0.10.0).
+#[test]
+fn inspect_names_the_hybrid_signature_by_its_length() {
+    for (len, what) in [(1984, "public key"), (3373, "signature")] {
+        let out = run(&["inspect"], &vec![0xff; len]);
+        let want = format!(
+            "{len} bytes\n  could be    an ML-DSA-65 with Ed25519 {what} (krypto's hybrid \
+             signature)\n  note        by its length only"
+        );
+        assert_eq!((out.code, text(&out)), (0, want), "{}", out.stderr);
+    }
+}
+
 /// One entry of a store file, in the encoding v1 and v2 share: the name and a
 /// FAFN blob sealed as the store seals it (the entry context is frozen at v1).
 fn store_entry(
@@ -939,5 +953,43 @@ fn verify_bounds_public_and_signature() {
     assert!(
         help.contains("at most 130") && help.contains("at most 144"),
         "{help}"
+    );
+}
+
+/// `verify --alg mldsa65-ed25519` checks a hybrid signature under the context
+/// given by `--context` (0.10.0): exit 0 under the context it was made under,
+/// 3 under another; `--context` with `--alg ed25519` is a wrong call.
+#[test]
+fn verify_checks_a_hybrid_signature_under_its_context() {
+    let (private, public) = krypto::sign::mldsa65_ed25519_keypair().unwrap();
+    let message = b"a message";
+    let sig = krypto::sign::mldsa65_ed25519_sign(&private, b"my-app/v1", message).unwrap();
+    let (public, sig) = (hex::encode(&public).unwrap(), hex::encode(&sig).unwrap());
+    let verify = |alg: &str, context: &str| {
+        let args = [
+            "verify",
+            "--alg",
+            alg,
+            "--public",
+            &public,
+            "--signature",
+            &sig,
+            "--context",
+            context,
+        ];
+        run(&args, message)
+    };
+
+    let out = verify("mldsa65-ed25519", "my-app/v1");
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = verify("mldsa65-ed25519", "my-app/v2");
+    assert_eq!(out.code, 3, "{}", out.stderr);
+    let out = verify("ed25519", "my-app/v1");
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--context is for --alg mldsa65-ed25519 only"),
+        "{}",
+        out.stderr
     );
 }

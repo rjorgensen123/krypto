@@ -16,7 +16,7 @@ krypto-cli seal   --key-file <file> --context <str> --salt <str> [--alg <name>] 
 krypto-cli open   --key-file <file> --context <str> --salt <str> < blob     # → plaintext
 krypto-cli mac    --key-file <file> --context <str> --salt <str> < data     # → hex
 krypto-cli sha256 < file                                                   # → hex
-krypto-cli verify --alg ed25519 --public <hex> --signature <hex> < message  # exit 0 = holds, 3 = does not
+krypto-cli verify --alg <alg> --public <hex> --signature <hex> [--context <str>] < message  # exit 0 = holds, 3 = does not
 krypto-cli bench                                                           # Argon2 per preset, seal and open
 ```
 
@@ -29,20 +29,25 @@ krypto-cli bench                                                           # Arg
 | `open --key-file <f> --context <s> --salt <s>` | blob → plaintext |
 | `mac --key-file <f> --context <s> --salt <s>` | data → HMAC-SHA256 (hex) |
 | `sha256` | data → SHA-256 (hex) |
-| `verify --alg ed25519\|p256 --public <hex> --signature <hex>` | message → exit 0, or 3 if it does not hold |
+| `verify --alg ed25519\|p256\|mldsa65-ed25519 --public <hex> --signature <hex> [--context <s>]` | message → exit 0, or 3 if it does not hold; *(0.10.0)* `mldsa65-ed25519` is ML-DSA-65 with Ed25519, and only it takes `--context`, the context the signature was made under |
 | `bench` | → the time per Argon2id preset, and per seal and open, on this machine |
 
 `krypto-cli --help` lists the commands and the exit codes, and `krypto-cli <command> --help`
 explains one command and its flags. Data goes in on stdin and out on stdout, and stdin is bounded
-at 64 MiB; more is a wrong call, exit `2`. `--context` and `--salt` are the values you would give
-`derive`. The file given to `--key-file` may be a pipe; the command then waits until the writer has
-delivered the key and closed. Each command takes only its own flags, and hex in a flag must be
-lowercase. *(0.9.0)*
+at 64 MiB; more is a wrong call, exit `2`. For `seal`, `open` and `mac`, `--context` and `--salt`
+are the values you would give `derive`. The file given to `--key-file` may be a pipe; the command
+then waits until the writer has delivered the key and closed. Each command takes only its own
+flags, and hex in a flag must be lowercase. *(0.9.0)*
 An argument that is not UTF-8 is a wrong call, exit `2`, also next to `--help`; the message names
 it by its position only. *(0.9.0)*
-`verify` takes `--public` of at most 130 characters and `--signature` of at most 144, the hex of
-the largest P-256 public key (65 bytes) and signature (72 bytes); a longer one is a wrong call,
-exit `2`, and the message names the flag and the limit.
+For `ed25519` and `p256`, `verify` takes `--public` of at most 130 characters and `--signature` of
+at most 144, the hex of the largest P-256 public key (65 bytes) and signature (72 bytes);
+*(0.10.0)* for `mldsa65-ed25519`, at most 3968 and 6746, the hex of its public key (1984 bytes)
+and signature (3373 bytes). A longer one is a wrong call, exit `2`, and the message names the flag
+and the limit.
+*(0.10.0)* For `mldsa65-ed25519`, `--context` is the context the signature was made under, as text
+of at most 255 bytes; left out, it is the empty context. A longer one, or `--context` with
+`ed25519` or `p256`, is a wrong call, exit `2`.
 
 The exit code tells the kinds of failure apart:
 
@@ -50,7 +55,7 @@ The exit code tells the kinds of failure apart:
 |---|---|---|
 | `0` | ok | |
 | `1` | I/O, input the command cannot take (a krypto `Format` error, such as data that is not a blob or a key file that is too short; *(0.9.0)* for `inspect`, also a DER structure it reads or an OpenPGP input of more than 4096 elements), a krypto `Hardening` error (such as locked memory the system refuses), or an internal error | look at the message |
-| `2` | the call is wrong: also stdin over 64 MiB, an argument that is not UTF-8 *(0.9.0)*, and a value on the command line that krypto refuses, such as an empty `--context`, a `--context` or `--salt` over 1024 bytes, or a `--public` or `--signature` that is not a key or signature of its kind | fix the call |
+| `2` | the call is wrong: also stdin over 64 MiB, an argument that is not UTF-8 *(0.9.0)*, and a value on the command line that krypto refuses, such as an empty `--context` or a `--context` or `--salt` over 1024 bytes for `seal`, `open` and `mac`, *(0.10.0)* a `--context` over 255 bytes for `verify`, or a `--public` or `--signature` that is not a key or signature of its kind | fix the call |
 | **`3`** | **authentication failure** | **someone tampered with the data, or the context or salt is wrong; for `verify`, the signature does not hold; for `inspect`, a krypto blob whose header names a format version or an algorithm krypto does not know** · *(0.9.0)* a blob cut short of its 54-byte header — `FAFN` magic intact — is `3` too, for `open` (it was `1`) and for `inspect` (it was `0`), and so is a version 2 store file cut short of its 109-byte header, for `inspect` · *(0.10.0)* for `inspect`, also a krypto HPKE envelope whose body after `enc` is shorter than the tag, as for `hpke_open` |
 | `4` | the blob names another key generation | find the right key (see `keyid` and `inspect`); a changed key id is `4` too |
 

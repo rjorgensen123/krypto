@@ -20,6 +20,11 @@ A signature with an ML-DSA-65 half and an Ed25519 half, after RFC 10073, for new
 to 255 bytes separates uses. Tested against the RFC's vector; the stack is overwritten after the
 operations that use the private key. The new dependency is `ml-dsa`.
 
+### Added — `krypto-cli` knows the hybrid signature *(2026-12-05)*
+
+`krypto-cli verify` takes `--alg mldsa65-ed25519` with an optional `--context`, and `inspect` names a
+hybrid public key and a hybrid signature by their length.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

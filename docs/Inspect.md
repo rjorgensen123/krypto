@@ -69,7 +69,9 @@ blob, the HPKE envelope and the store file are specified in [SPEC-blob](../spec/
 | ECDSA P-256 public key | 65 bytes starting with `04` | that it is one, by its length and first byte only |
 | ECDSA signature | DER: a SEQUENCE of two INTEGERs | that it is one, and that r and s fit P-256 |
 | 32 bytes | the length | that it can be an Ed25519 or X25519 public key, an Ed25519 seed, an X25519 private key, a krypto master key or a SHA-256 hash |
-| 64 bytes | the length | that it can be an Ed25519 signature or a SHA-512 hash |
+| 64 bytes | the length | that it can be an Ed25519 signature, *(0.10.0)* an ML-DSA-65 with Ed25519 private key, or a SHA-512 hash |
+| 1984 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 with Ed25519 public key (krypto's hybrid signature), by its length only |
+| 3373 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 with Ed25519 signature (krypto's hybrid signature), by its length only |
 
 The names in a store file are shown because they are not secret; anything in them that is not
 printable ASCII is left out and counted, as everywhere in the report. *(0.8.2)*
