@@ -4,7 +4,12 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0]
+## [0.10.0-rc1] — 2026-12-05
+
+*A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with
+the X-Wing post-quantum hybrid as the KEM for a new key pair, an upgrade for older envelopes, and
+operations that name the algorithm. The threat model names the quantum adversary. The entries are in
+the order the work was done; where two differ, the later one holds.*
 
 ### Added — `spec/SPEC-hpke.md`: HPKE (RFC 9180) base mode as a one-shot operation *(2026-12-04)*
 
@@ -61,6 +66,11 @@ anything is decrypted.
 `inspect` tells an HPKE envelope by its magic and shows its format version, its KEM, KDF and AEAD
 by name and id, and the lengths of `enc`, the ciphertext and the tag. A body shorter than the tag
 is exit 3, where `hpke_open` would answer `Auth`; other faults are named in the report.
+
+### Changed — krypto-py: `__version__` is the version as Python spells it *(2026-12-05)*
+
+`krypto_py.__version__` is `0.10.0rc1` for this release candidate, the same as the package's version;
+`krypto_py.VERSION` stays the crate's spelling, `0.10.0-rc1`. For a release the two are the same.
 
 ## [0.9.1] — 2026-11-29
 

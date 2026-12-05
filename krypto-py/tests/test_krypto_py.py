@@ -36,7 +36,8 @@ def plain(buf):
 # --------------------------------------------------------------------------- #
 
 def test_one_version_and_one_error_tree():
-    assert k.VERSION == k.__version__ == version("krypto-py"), "the module and the package have one version"
+    assert k.__version__ == version("krypto-py"), "the module and the package have one version"
+    assert k.VERSION.replace("-", "", 1) == k.__version__, "VERSION is the crate's spelling of the same version"
     for e in [k.IoError, k.HardeningError, k.FormatError, k.AuthError, k.KeyNotFoundError, k.WrongKeyError, k.RollbackError]:
         assert issubclass(e, k.Error)
     assert k.error.AuthError is k.AuthError and k.error.RollbackError is k.RollbackError

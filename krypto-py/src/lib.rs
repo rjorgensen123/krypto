@@ -999,7 +999,9 @@ fn add_errors(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[pymodule(gil_used = true)]
 fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("VERSION", krypto::VERSION)?;
-    m.add("__version__", krypto::VERSION)?;
+    // The package's version as Python spells it: a pre-release such as `0.10.0-rc1` is
+    // `0.10.0rc1` there. For a release the two are the same.
+    m.add("__version__", krypto::VERSION.replacen('-', "", 1))?;
     m.add("MAX_MASTER_KEY_BYTES", krypto::MAX_MASTER_KEY_BYTES)?;
     m.add("MAX_DERIVE_INPUT_BYTES", krypto::MAX_DERIVE_INPUT_BYTES)?;
     m.add("MAX_STORE_BYTES", krypto::MAX_STORE_BYTES)?;
