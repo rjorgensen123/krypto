@@ -122,6 +122,8 @@ are already in protected memory, up to 64 MiB, when their own limit is checked.
 | A name in a store | 1 to 512 bytes of printable ASCII | Names are listed back out and may end in a log, where a control character could shift lines; an empty name cannot be looked up |
 | Random bytes in one call | at most 1 MiB, or the limit the caller states for that call | A large request could otherwise end the process for want of memory |
 | A password; a stored password hash | at most 1024; at most 512 bytes | |
+| A hybrid signature (ML-DSA-65 with Ed25519): private key, public key, signature | exactly 64, 1984 and 3373 bytes | The sizes RFC 10073 gives |
+| A context for a hybrid signature | at most 255 bytes; it may be empty | The limit of RFC 10073 and FIPS 204, where its length is one byte |
 | An ECDSA P-256 public key, signature, private key | at most 65, 72 and 512 bytes | The uncompressed point and the largest DER signature |
 | An Ed25519 seed, public key, signature; an X25519 key; a key id field | exactly 32, 32, 64; 32; 16 bytes | The sizes the standards and the blob layout give |
 

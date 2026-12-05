@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -22,26 +22,104 @@ check, base64 beside hex.
 
 ## 2. Signatures
 
-| Scheme | Private key | Public key | Signature |
-|---|---|---|---|
-| Ed25519 | a 32-byte seed | 32 bytes | 64 bytes |
-| ECDSA over P-256 with SHA-256 | PKCS#8 in DER, at most 512 bytes | a SEC 1 point: 65 bytes uncompressed; 33 bytes, compressed or compact, is also taken when verifying | ASN.1 DER, at most 72 bytes |
+krypto has one signature for new use, the hybrid, and two older schemes that are on the way out.
+
+| Scheme | Standing | Private key | Public key | Signature |
+|---|---|---|---|---|
+| ML-DSA-65 with Ed25519, the hybrid | for new use | 64 bytes: a 32-byte ML-DSA seed, then a 32-byte Ed25519 seed | 1984 bytes: the ML-DSA-65 public key (1952), then the Ed25519 public key (32) | 3373 bytes: the ML-DSA-65 signature (3309), then the Ed25519 signature (64) |
+| Ed25519 | on the way out | a 32-byte seed | 32 bytes | 64 bytes |
+| ECDSA over P-256 with SHA-256 | on the way out | PKCS#8 in DER, at most 512 bytes | a SEC 1 point: 65 bytes uncompressed; 33 bytes, compressed or compact, is also taken when verifying | ASN.1 DER, at most 72 bytes |
+
+A private key is a byte secret in protected memory (SPEC-memory). A signature names no scheme:
+the caller says which one by the operation it calls.
+
+**Ed25519 and ECDSA over P-256, used alone, are on the way out.** Neither holds against a
+quantum computer (THREAT-MODEL §4.8), and a signature has to hold for as long as someone relies
+on it. They work as before for now, so that what is in use keeps working while its owner moves.
+A later version of krypto takes them out, and a program that has not moved to the hybrid by
+then stays on the version of krypto it has. What is new is signed with the hybrid. Ed25519
+itself stays in krypto, as one half of the hybrid.
+
+### 2.1 The hybrid: ML-DSA-65 with Ed25519
+
+**Why a hybrid.** ML-DSA (FIPS 204) is designed to stand against a quantum computer, and it
+is young. Ed25519 is well understood, and does not stand against one. In the hybrid a message
+carries a signature of each, and both must verify. RFC 10073 states what that gives: in
+general, a signature cannot be forged for a message that was not signed (EUF-CMA) if that
+holds for at least one of the two and SHA-512 is collision resistant. If ML-DSA should fail,
+what is left is the protection of Ed25519, which is against an adversary without a quantum
+computer. It is the reasoning behind the hybrid KEM (SPEC-hpke), and ML-DSA-65 is in the same
+security category as the ML-KEM-768 used there.
+
+**The recipe is RFC 10073**, in the combination it names `id-MLDSA65-Ed25519-SHA512`. The RFC
+is written for X.509 and other PKIX protocols, and allows its keys and signatures to be used
+raw. krypto uses them raw, in the RFC's byte forms, so this scheme too has the forms of a
+standard and none of krypto's own. What is signed is not the message itself but
+
+```text
+M' = Prefix || Label || len(ctx) || ctx || SHA-512(message)
+```
+
+where `Prefix` is the 32 bytes of the ASCII text `CompositeAlgorithmSignatures2025`, `Label` is
+the 30 bytes of the ASCII text `COMPSIG-MLDSA65-Ed25519-SHA512`, `ctx` is the caller's context
+and `len(ctx)` is its length as one byte. The ML-DSA half signs `M'` with `Label` as ML-DSA's
+own context string, and the Ed25519 half signs `M'`. The signature is the two after one
+another, ML-DSA's first, with nothing between them; a public key and a private key are joined
+the same way. A signature is valid only if both halves verify.
+
+**What is krypto's own.** The two algorithms and the hash come from libraries. krypto's part is
+the joining the RFC prescribes: building `M'`, calling the two, and putting keys and signatures
+after one another. The answers it gives are krypto's own, as everywhere (SPEC-answers).
+
+**A context separates uses.** The caller gives a context of at most 255 bytes when signing, and
+the same context when verifying; it may be empty. It is part of what is signed, so a signature
+made under one context does not verify under another. A key that signs more than one kind of
+thing gives each its own context.
+
+**A hybrid key pair is new.** Both halves are generated fresh when the key pair is made. An
+existing Ed25519 key is not taken into a hybrid key, and a half of a hybrid key is not used
+alone or in another key: RFC 10073 forbids it, because reusing a half undermines the security
+of the hybrid. krypto makes hybrid keys only this way; it cannot see what a caller puts
+together itself. Moving to the hybrid therefore means new keys, and handing out the new
+public key.
+
+**Signing is randomized.** The ML-DSA half draws fresh randomness for every signature, the form
+FIPS 204 gives as its default, so two signatures over the same message differ. The Ed25519 half
+is deterministic.
+
+**The bytes of a signature do not identify it.** Two signatures over the same message differ.
+And RFC 10073 says the scheme is not strongly unforgeable against an adversary with a quantum
+computer, who can break that property of the Ed25519 half, and that it is not for uses that
+need strong unforgeability. As for ECDSA, a caller does not use the bytes of a signature as a
+name or to detect a repeat.
+
+**The answers.** A signature that does not hold, in either half, is `Auth`. A key or a
+signature of the wrong length, a context over its limit and a message over its limit are
+`Format`. The Ed25519 half is verified with the strict check of section 2.2, with the answers
+given there.
+
+**In memory.** The private key is the two seeds. To make a key pair, to give the public key
+of a private key and to sign, the ML-DSA key is expanded from its seed; the expanded key is in
+ordinary memory for the length of the operation and is then wiped (SPEC-memory).
+
+### 2.2 Ed25519 and ECDSA over P-256
 
 **Why these forms.** For Ed25519, raw keys are the form public keys are usually handed out in.
 For P-256, these are the forms a widely used library puts on the wire, so a program can move
 to krypto without changing what it sends.
 
-A private key is a byte secret in protected memory (SPEC-memory). Signing is deterministic in
-both schemes; ECDSA signing follows RFC 6979, and verification accepts randomized signatures.
+Signing is deterministic in both schemes; ECDSA signing follows RFC 6979, and verification
+accepts randomized signatures.
 
 **ECDSA signatures have two valid forms.** Signing gives the signature as RFC 6979 computes
 it, and verification accepts both (r, s) and (r, n − s), as other implementations of the
 standard produce and accept them; krypto adds no rule of its own. So anyone can make a second
 valid signature from a first, and the bytes of a signature cannot serve as its identity.
 
-**A key is for one purpose.** Neither scheme separates one use of a key from another: both sign
-the message as given. A signature made in one protocol counts in another that uses the same
-key wherever the signed bytes coincide.
+**A key is for one purpose.** Neither of these two schemes separates one use of a key from
+another: both sign the message as given. A signature made in one protocol counts in another
+that uses the same key wherever the signed bytes coincide. The hybrid has its context for this
+(section 2.1).
 
 **Ed25519 verification is strict.** It refuses, with `Auth`, a public key of small order, a
 signature whose first half (R) is of small order or is not a point, and a second half (S) that
@@ -149,6 +227,7 @@ This table gives the check each algorithm has; SPEC-krypto says how correctness 
 | SHA-256 | FIPS 180-4 | compared |
 | Argon2id | none | keys under the two lighter presets; krypto's hashes under all three presets verify there, and one parameter set is checked the other way |
 | Ed25519, ECDSA P-256 | RFC 8032, RFC 6979 | both ways, with their key forms |
+| ML-DSA-65 with Ed25519 | RFC 10073, Appendix E: the two published signatures are verified with the published public key; signing is randomized, so a signature krypto makes with the published private key is verified with that public key, not compared | none |
 | X25519 | RFC 7748 | the agreed secret |
 | base64 | RFC 4648 | both ways |
 | hex | none | none; fixed values in krypto's own tests |
@@ -168,6 +247,7 @@ Outside krypto:
 - RFC 8032 — Ed25519; RFC 7748 — X25519
 - FIPS 186-5 — ECDSA; RFC 6979 — deterministic signing; RFC 5208 — PKCS#8; SEC 1 — the
   encoding of a point
+- RFC 10073 — Composite ML-DSA, the hybrid of ML-DSA-65 and Ed25519; FIPS 204 — ML-DSA
 - FIPS 180-4 — SHA-256; RFC 2104 — HMAC; RFC 5869 — HKDF; RFC 4648 — base64 and hex
 - RFC 10032 — AEGIS-256
 - draft-irtf-cfrg-xchacha (earlier draft-arciszewski-xchacha), with RFC 8439 for the

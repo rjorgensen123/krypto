@@ -142,9 +142,9 @@ What remains with the caller:
   of core dumps on Linux, fenced by an inaccessible page on each side, and wiped before
   release (SPEC-memory).
 - **Where a secret is:** derived keys, keys from passwords and random secrets go straight into
-  protected memory; a decrypted plaintext, an agreed secret, a new ECDSA private key and a key
-  read from a file are in ordinary memory for the length of the operation, and that buffer is
-  then wiped (SPEC-memory).
+  protected memory; a decrypted plaintext, an agreed secret, a new ECDSA private key, a key
+  read from a file and the ML-DSA key expanded for a hybrid signature or key pair are in
+  ordinary memory for the length of the operation, and that buffer is then wiped (SPEC-memory).
 - **The stack is overwritten** after the operations SPEC-memory names: a measure, not a
   guarantee, sized on the supported platform, and not done after signing or key agreement.
 
@@ -193,10 +193,14 @@ passwords come from the caller.
 
 With Ed25519 sound, a signature that passes the strict check was made with the private key
 belonging to the public key; key agreement refuses the all-zero result a peer could force.
+A hybrid signature holds as long as either ML-DSA or Ed25519 does and SHA-512 is collision
+resistant (section 4.8).
 Beyond that krypto promises less than callers often assume (SPEC-primitives). An ECDSA
-signature has a second valid form, which krypto accepts, so the bytes of a signature do not
-identify it: a caller does not use them as a name or to detect a repeat.
-Neither scheme separates one use of a key from another, so a signing key serves one purpose.
+signature has a second valid form, which krypto accepts, and two hybrid signatures over the
+same message differ, so the bytes of a signature do not identify it: a caller does not use
+them as a name or to detect a repeat.
+Neither Ed25519 nor ECDSA separates one use of a key from another, so such a signing key
+serves one purpose; the hybrid takes a context that does.
 The relaxed Ed25519 check accepts keys for which anyone can make signatures. Key agreement
 gives no authentication: the caller authenticates the peer and binds both public keys into the
 derivation. Hex and base64 are for public values: their timing depends on the data, and they
@@ -208,7 +212,8 @@ work in ordinary memory.
   problems that elliptic-curve cryptography and RSA rest on. On a CRQC X25519 key agreement and
   Ed25519 and ECDSA P-256 signatures are then no protection: a key agreement recorded today can
   be attacked later (harvest now, decrypt later), and a signature gives no assurance from the
-  day a CRQC exists. krypto makes no promise against T7 for these primitives.
+  day a CRQC exists. krypto makes no promise against T7 for these primitives. Used alone,
+  Ed25519 and ECDSA P-256 are for that reason on the way out (SPEC-primitives).
 - **Symmetric primitives are not the urgent exposure.** Grover's algorithm gives at most a
   quadratic speedup on a search for a key. Counted at face value that leaves a 256-bit key with
   about 128 bits, and the real advantage is smaller, because the steps of Grover's algorithm
@@ -221,15 +226,21 @@ work in ordinary memory.
   quadratically fewer guesses. Each guess still has to compute Argon2id with its memory
   (SPEC-keys), but krypto rests on no published analysis of what that costs a quantum guesser
   for Argon2id, and makes no claim about it.
-- **The migration path is HPKE with a hybrid KEM** (SPEC-hpke): X-Wing, which combines
-  ML-KEM-768 with X25519, for a recipient with an X-Wing key; DHKEM(X25519) is still written
-  for an X25519 key and read, with no protection against T7. X-Wing is specified to be secure
-  if SHA-3 is secure and either of its two parts is; if only X25519 holds, that is against an
-  adversary without a CRQC. Further KEMs come in as new ids in the same envelope. Sealing an
-  older envelope again to an X-Wing key protects the copy that is kept from then on; a copy
-  someone has already recorded is as exposed as it was.
-  Post-quantum signatures (ML-DSA) are a separate decision, for artifacts whose signatures must
-  remain valid past a CRQC.
+- **For what is sealed to a public key, the path is HPKE with a hybrid KEM** (SPEC-hpke):
+  X-Wing, which combines ML-KEM-768 with X25519, for a recipient with an X-Wing key;
+  DHKEM(X25519) is still written for an X25519 key and read, with no protection against T7.
+  X-Wing is specified to be secure if SHA-3 is secure and either of its two parts is; if only
+  X25519 holds, that is against an adversary without a CRQC. Further KEMs come in as new ids
+  in the same envelope. Sealing an older envelope again to an X-Wing key protects the copy
+  that is kept from then on; a copy someone has already recorded is as exposed as it was.
+- **For signatures, the path is the hybrid of ML-DSA-65 and Ed25519** (SPEC-primitives,
+  RFC 10073). Both halves must verify. The RFC states what that gives: in general, a signature
+  cannot be forged for a message that was not signed if that holds for at least one half and
+  SHA-512 is collision resistant. So it holds against T7 as long as ML-DSA holds, and, should
+  ML-DSA fail, against an adversary without a CRQC as long as Ed25519 holds. It is not
+  strongly unforgeable against T7 (SPEC-primitives). A signature made with Ed25519 or ECDSA
+  P-256 alone is not helped by this: what must hold past a CRQC is signed again, by its
+  signer, with a hybrid key.
 
 ## 5. What is the caller's
 

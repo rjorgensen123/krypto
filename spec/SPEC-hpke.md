@@ -160,8 +160,9 @@ someone has already recorded is as exposed as it was (section 4).
   format change: old envelopes stay readable, new ones use the newer KEM. This is the whole
   reason the envelope names its algorithms by the registry's ids and the KEM is a registry
   entry, not a constant.
-- Post-quantum **signatures** (ML-DSA, FIPS 204) are a separate decision and out of scope here;
-  they matter for artifacts whose signatures must outlive a CRQC, not for envelopes.
+- Post-quantum **signatures** are not part of the envelope. krypto's signature for new use is
+  the hybrid of ML-DSA-65 and Ed25519 (SPEC-primitives); it matters for what is signed and must
+  outlive a CRQC, not for envelopes.
 
 ## References
 

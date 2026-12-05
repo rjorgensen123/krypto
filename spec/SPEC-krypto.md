@@ -114,6 +114,10 @@ for each of its ids (SPEC-hpke). Two things from before this rule do not open: A
 from the earliest versions, which had a fault in how they were sealed, and a blob over the
 size limit.
 
+A signature carries no format version and no algorithm id: its caller says which scheme by
+the operation it calls, so there is no list to read it by. Which scheme is for new use and which
+are on the way out is in SPEC-primitives.
+
 **Nothing secret in the source.** No key, salt or other value that protects data is in the
 code; such values come from outside or are drawn at random where they are used.
 
@@ -219,7 +223,10 @@ HKDF, HMAC-SHA256 and Argon2id are checked against independent implementations o
 what krypto composes itself: the master key's id, keys from passwords under the two lighter
 presets, password hashes (krypto's hashes under all three presets verify in the other
 implementation, and one parameter set is checked the other way), the key forms, and the blob
-format, for AES-256-GCM only, the one cipher both sides implement. The library and the binding
+format, for AES-256-GCM only, the one cipher both sides implement. The joining of the hybrid
+signature is krypto's own too, and has published vectors: signing is randomized, so the
+signatures RFC 10073 publishes are verified, and a signature krypto makes is verified, not
+compared. The library and the binding
 open each other's output. Blobs and store files made with the formats as they are now are kept
 as fixed test files and must keep opening, and so must a store file built byte for byte from
 SPEC-secretstore; the two breaks SPEC-blob names stand. The protections of memory and the

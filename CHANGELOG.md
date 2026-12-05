@@ -4,6 +4,14 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0]
+
+### ⚠ Changed — the specification: a hybrid signature for new use; Ed25519 and ECDSA P-256 on the way out *(2026-12-05)*
+
+The specification makes ML-DSA-65 with Ed25519 (RFC 10073) krypto's signature for new use, and marks
+Ed25519 and ECDSA P-256, used alone, as on the way out: they work as before for now, and a later
+version of krypto takes them out. The hybrid is specified before it is in the code.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

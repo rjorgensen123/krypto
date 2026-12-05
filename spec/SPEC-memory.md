@@ -80,7 +80,10 @@ can use it up, so how much the caller accepts from outside is the caller's to bo
 Working keys, keys derived from passwords and random secrets are written straight into
 protected memory. An opened plaintext, an agreed secret, a newly generated ECDSA private key
 and a master key read from a file exist first in ordinary memory for the length of the
-operation, are copied into protected memory, and the ordinary buffer is wiped.
+operation, are copied into protected memory, and the ordinary buffer is wiped. For the
+hybrid signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key
+pair, to give the public key of a private key and to sign; it is there for the length of the
+operation and is then wiped (SPEC-primitives).
 
 While a secret is used, the implementation of the primitive keeps working copies of it: on
 the stack, in its own objects, and, for the password function, in a large block of ordinary
