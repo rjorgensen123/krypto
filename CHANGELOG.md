@@ -4,7 +4,12 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0-rc2]
+## [0.10.0-rc2] — 2026-12-05
+
+*A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after
+RFC 10073, for new use, and Ed25519 and ECDSA P-256, used alone, are marked as deprecated; they work as
+before. `krypto-cli` knows the hybrid, and the documents name 0.10.0. What 0.10.0-rc1 brought is in this
+candidate too.*
 
 ### ⚠ Changed — the specification: a hybrid signature for new use; Ed25519 and ECDSA P-256 on the way out *(2026-12-05)*
 
