@@ -83,7 +83,11 @@ private key and a master key read from a file exist first in ordinary memory for
 operation, are copied into protected memory, and the ordinary buffer is wiped. For the
 hybrid signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key
 pair, to give the public key of a private key and to sign; it is there for the length of the
-operation and is then wiped (SPEC-primitives).
+operation and is then wiped (SPEC-primitives). When an HPKE envelope is opened or upgraded
+with an X-Wing private key, the key is copied out of protected memory, and the implementation
+of X-Wing expands it into the ML-KEM decapsulation key and an X25519 secret in ordinary
+memory; its objects are wiped when they are dropped, and the stack is overwritten afterwards
+(section 6).
 
 While a secret is used, the implementation of the primitive keeps working copies of it: on
 the stack, in its own objects, and, for the password function, in a large block of ordinary

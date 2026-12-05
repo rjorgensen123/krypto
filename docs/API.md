@@ -34,6 +34,9 @@ whoever *changes* the surface:
   is read from then on, by what the data names, without the caller choosing anything. What is
   written is the caller's choice where krypto offers one: every `seal` names its algorithm, and
   a new store is version 2 unless version 1 is named with `SecretStore::open_with_version`.
+  *(0.10.0)* An HPKE envelope is opened by what its header names; a new key pair is for the
+  newest KEM, `hpke_upgrade` seals an older envelope again to a key of the newest kind, and
+  `hpke_kem_keypair_with`, `hpke_seal_with` and `hpke_open_with` name the algorithm.
   Existing data keeps what it was made with until the caller
   upgrades it. An algorithm or version is never taken out of reading; the two exceptions from
   earlier versions are in [Home](Home.md#maturity).
@@ -67,9 +70,11 @@ That is the entire root surface. If something is listed here and not exported, t
 wrong.
 
 The size caps: `MAX_MASTER_KEY_BYTES` (4 KiB) and `MAX_STORE_BYTES` (16 MiB) *(0.5.0)*;
-`MAX_DERIVE_INPUT_BYTES` (1 KiB) *(0.7.0)* for the `info` and `salt` of `derive`, and *(0.8.2)* for
-the salt of `password::derive_key`; `MAX_RANDOM_BYTES` (1 MiB) *(0.7.3)* for `random_bytes` and
-`SecretBuf::random`; `MAX_AAD_BYTES` (1 KiB) *(0.9.0)* for the AAD functions. *(0.9.0)*
+`MAX_DERIVE_INPUT_BYTES` (1 KiB) *(0.7.0)* for the `info` and `salt` of `derive`, *(0.8.2)* for
+the salt of `password::derive_key`, and *(0.10.0)* for the `info` of the `hpke` functions;
+`MAX_RANDOM_BYTES` (1 MiB) *(0.7.3)* for `random_bytes` and `SecretBuf::random`; `MAX_AAD_BYTES`
+(1 KiB) *(0.9.0)* for the AAD functions, and *(0.10.0)* for the `aad` of the `hpke`
+functions. *(0.9.0)*
 `MAX_DATA_BYTES` (64 MiB) for every amount of data: the plaintext of `seal` and *(0.10.0)* of
 `hpke::hpke_seal` and `hpke::hpke_seal_with`, a blob (`MAX_DATA_BYTES` + 86 bytes, its header and
 longest tag), the data of `hmac_sha256`, a message to
@@ -117,7 +122,10 @@ memory, and the buffer is wiped: the plaintext of `open` (and of `SecretStore::g
 secret of `x25519_shared`, the private key of `ecdsa_p256_keypair`, and the key
 `MasterKey::from_secret_file` reads. *(0.10.0)* The same holds for the plaintext an HPKE
 envelope is opened to (`hpke_open`, `hpke_open_with`, `hpke_upgrade`) and for the X-Wing private
-key of a new key pair. *(0.10.0)* For the hybrid
+key of a new key pair. *(0.10.0)* When an envelope is opened or upgraded with an X-Wing private
+key, the 32-byte key is copied out of locked memory onto the stack, and X-Wing expands it into
+the ML-KEM decapsulation key and an X25519 secret in ordinary memory; X-Wing wipes these when
+they are dropped, and the stack is overwritten afterwards. *(0.10.0)* For the hybrid
 signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key pair, to
 give the public key of a private key and to sign; it is there for the length of the call and is
 wiped when it is dropped. [SPEC-memory](../spec/SPEC-memory.md) says where a secret is at each
@@ -180,8 +188,12 @@ after `hpke::hpke_kem_keypair`, `hpke_kem_keypair_with`, `hpke_seal`, `hpke_seal
 leaves copies of the key it expands from the seed of a hybrid private key in the same way, and
 krypto overwrites the stack after `sign::mldsa65_ed25519_keypair`, `mldsa65_ed25519_public` and
 `mldsa65_ed25519_sign` too. With the overwrite these three use about 290 KiB of stack in an
-optimised build and about 515 KiB in a debug build, as measured on x86-64 Linux, so a thread
-that calls them needs a stack of at least that size.
+optimised build and about 515 KiB in a debug build, as measured on x86-64 Linux, and a thread
+that calls them needs a little more: measured there, they run on a thread with a stack of
+320 KiB in an optimised build and 576 KiB in a debug build, and not on one of 290 KiB or
+515 KiB. The HPKE operations, with their overwrite, run on a thread with a stack of 96 KiB in an
+optimised build and 192 KiB in a debug build. A thread whose stack is too small ends the whole
+process with a stack overflow, which is not an error krypto can return.
 
 Where a library has a `zeroize` feature, krypto turns it on, so its types wipe what they hold when
 they are dropped: AES-256-GCM, XChaCha20-Poly1305 (except the Poly1305 state it makes for each
@@ -785,6 +797,7 @@ The checks come in this order, each before anything is hashed. `mldsa65_ed25519_
 over 255 bytes, a message over `MAX_DATA_BYTES` and a private key that is not 64 bytes → `Format`;
 then a failure of the random source, or a signing step that fails for a reason no input can
 cause → `Hardening`. `mldsa65_ed25519_public`: a private key that is not 64 bytes → `Format`.
+`mldsa65_ed25519_keypair`: a failure of the random source → `Hardening`.
 `mldsa65_ed25519_verify`: a context over 255 bytes, a message over `MAX_DATA_BYTES`, a public key
 that is not 1984 bytes and a signature that is not 3373 bytes → `Format`, so an Ed25519 key or
 signature handed to it is `Format`; then the Ed25519 half of the public key, its last 32 bytes,
@@ -851,7 +864,8 @@ pub fn x25519_shared(secret: &SecretBuf, peer_public: &[u8]) -> Result<SecretBuf
 ```
 
 The primitive under sealed envelopes (RFC 7748) — the envelope **format** belongs to the
-consumer. `x25519_shared` rejects a non-contributory result (a low-order peer point) with
+consumer, *(0.10.0)* with one exception: krypto's own envelope is `hpke`. `x25519_shared` rejects
+a non-contributory result (a low-order peer point) with
 `Auth`, and the result is keying *material*: run it through HKDF (`MasterKey::derive`) before
 use. A private key or a peer public key that is not exactly 32 bytes is `Format`, checked before
 the shared secret is computed. Tested against RFC 7748 §6.1.
@@ -866,11 +880,11 @@ both public keys into the derivation, in the context or the salt.
 ## `hpke` — HPKE (RFC 9180) base mode, one-shot *(new in 0.10.0)*
 
 ```rust
-pub const HPKE_KEM_ID: u16 = 0x0020;
+pub const HPKE_KEM_X25519_ID: u16 = 0x0020;
 pub const HPKE_KEM_XWING_ID: u16 = 0x647A;
 pub const HPKE_KDF_ID: u16 = 0x0001;
 pub const HPKE_AEAD_AES256GCM_ID: u16 = 0x0002;
-pub const HPKE_ENC_LEN: usize = X25519_KEY_LEN;
+pub const HPKE_X25519_ENC_LEN: usize = X25519_KEY_LEN;
 pub const HPKE_XWING_ENC_LEN: usize = 1120;
 pub const HPKE_XWING_PUBLIC_LEN: usize = 1216;
 pub const HPKE_XWING_SECRET_LEN: usize = 32;
@@ -995,8 +1009,8 @@ again all the same. The KEM belongs to the key, so an upgrade needs a new key pa
 private key still opens the old envelope. An upgrade protects the copy that is kept from then on;
 a copy of the old envelope that someone has already recorded is as exposed as it was.
 
-Base mode authenticates no one (RFC 9180 §9.1): authenticate the recipient's public key by your
-own means.
+Base mode authenticates no one (RFC 9180 §9.1.2, §9.8): authenticate the recipient's public key
+by your own means.
 
 Tested against two published vectors, at the inner steps. RFC 9180's machine-readable vectors,
 base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM: the DHKEM step gives the
@@ -1139,7 +1153,9 @@ linked statically against glibc, where the `getrandom` crate does not find the f
 `Hardening`, with the descriptors closed, and krypto hands out no random bytes for the rest of the
 process's life, also once another file has the descriptor's number. Everything that needs them
 answers `Hardening`: drawing random bytes, making a secret or a key, sealing, hashing a password,
-and creating or writing a store. A test that fails for another reason, such as a `/dev/urandom` that
+and creating or writing a store, and *(0.10.0)* making a hybrid or an HPKE key pair, signing
+with the hybrid, `hpke_seal`, `hpke_seal_with` and `hpke_upgrade`. A test that fails for another
+reason, such as a `/dev/urandom` that
 cannot be opened, is answered the same way. A later `close_inherited_fds` closes again and answers
 `Hardening` again. So the call must still come before anything has asked for random bytes. Where the
 fallback is in use and nothing had asked for random bytes before, the test itself makes the
@@ -1178,7 +1194,7 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
 | `Hardening` | a protection step or the environment failed: locked or protected memory, randomness, process hardening, Argon2 failing in `password::hash`, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.9.0)* Also `close_inherited_fds` when it finds the random source closed, and every request for random bytes after that: call it before anything asks for random bytes |
-| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key or a signature of the wrong length or encoding, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
+| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
 | `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed |
 | `KeyNotFound` | the name does not exist in the store |
 | `WrongKey` | the key does not fit *(0.5.0)*. *(0.9.0)* At the open of a v2 store file: the master key does not fit the file; a changed salt or `key_check` gives the same answer, so a caller that knows its key is the right one treats it as a changed file. No blob function returns it: a blob opened with a key of another generation is `Auth`. It is also the answer for a caller's own code that routes blobs between key generations |

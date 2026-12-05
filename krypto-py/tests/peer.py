@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import krypto_py as k
-from krypto_py import base64, exchange, hex, password, sign
+from krypto_py import base64, exchange, hex, hpke, password, sign
 
 CONTEXT = b"interop/v1"
 SALT = b"interop-salt"
@@ -89,6 +89,23 @@ def keys(d):
     (out / "sha256").write_bytes(k.sha256(message))
     (out / "hex").write_text(hex.encode(message))
     (out / "base64").write_text(base64.encode(message))
+
+
+def envelopes(d):
+    rust, out = d / "rust", d / "python"
+    message = (d / "message").read_bytes()
+    kem_ids = {"xwing": hpke.HPKE_KEM_XWING_ID, "x25519": hpke.HPKE_KEM_X25519_ID}
+
+    for name, kem_id in kem_ids.items():
+        private = k.SecretBuf.from_vec((rust / f"{name}.private").read_bytes())
+        envelope = (rust / f"{name}.envelope").read_bytes()
+        assert envelope[5:7] == kem_id.to_bytes(2, "big"), name
+        assert hpke.hpke_open(private, CONTEXT, AAD, envelope).expose(bytes) == message, name
+
+    for name, (private, public) in (("xwing", hpke.hpke_kem_keypair()),
+                                    ("x25519", hpke.hpke_kem_keypair_with(hpke.Kem.X25519))):
+        (out / f"{name}.private").write_bytes(private.expose(bytes))
+        (out / f"{name}.envelope").write_bytes(hpke.hpke_seal(public, CONTEXT, AAD, k.SecretBuf.from_vec(message)))
 
 
 def raises(error, call, *args):
@@ -206,6 +223,7 @@ if __name__ == "__main__":
     {
         "seal": seal,
         "keys": keys,
+        "hpke": envelopes,
         "aad": aad,
         "aad-back": aad_back,
         "store-v2": store_v2,

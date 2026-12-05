@@ -22,9 +22,10 @@ pub enum Error {
     /// refused because the store's counter is at its maximum, and the store
     /// must be rotated before it can be written again.
     Hardening(String),
-    /// The input has the wrong shape: not a krypto blob, a key or a signature
-    /// of the wrong length or encoding, or a malformed PHC string, encoding or
-    /// parameter, such as an empty `info` (0.7.3). An input longer than its
+    /// The input has the wrong shape: not a krypto blob, a key of the wrong
+    /// length or encoding, a signature of the wrong length, or a malformed PHC
+    /// string, encoding or parameter, such as an empty `info` (0.7.3). An
+    /// input longer than its
     /// limit is `Format` too; from 0.9.0 every input has one, with the
     /// exceptions `docs/API.md` names, and a
     /// store name that breaks the name rules is `Format` from `get` and

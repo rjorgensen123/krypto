@@ -137,6 +137,7 @@ swapped; the published test vectors showed it, and the blobs sealed that way do 
 | The store | named secrets in one file, each under its own key; in format version 2 the file authenticated as a whole | keys, the blob | SPEC-secretstore |
 | Passwords | a hash to check a password, and a key derived from a password | secret types | SPEC-keys |
 | Signatures and key agreement | keys and signatures in standard forms | secret types | SPEC-primitives |
+| The envelope to a public key | one plaintext sealed to a recipient's public key, in a form that says which algorithms sealed it | secret types, key agreement | SPEC-hpke |
 | Hash, keyed hash, encodings, random bytes | the small tools a program otherwise takes from elsewhere | keys, for the keyed hash; secret types, for random secrets | SPEC-primitives |
 | Hardening | steps that close the process off | the operating-system layer | SPEC-memory |
 
@@ -233,11 +234,12 @@ of the HPKE working group's post-quantum draft (SPEC-hpke) through the public ke
 the private key, the decapsulation and the key schedule for the vector's own suite, not the
 sealing, since that vector uses a cipher krypto does not offer for HPKE.
 The library and the binding
-open each other's output. Blobs and store files made with the formats as they are now are kept
-as fixed test files and must keep opening, and so must a store file built byte for byte from
-SPEC-secretstore; the two breaks SPEC-blob names stand. The protections of memory and the
-hardening steps are read back from the kernel. SPEC-primitives gives the check of each
-algorithm in a table.
+open each other's output. Blobs, store files and two HPKE envelopes, one for each KEM, made
+with the formats as they are now are kept as fixed test files and must keep opening, and so
+must a store file built byte for byte from SPEC-secretstore; the two breaks SPEC-blob names
+stand. The protections of memory and the hardening steps are read back from the kernel.
+SPEC-primitives gives the check of each of its algorithms in a table; the check of the HPKE
+envelope is given here and in SPEC-hpke.
 
 What the checks cannot show: that protected memory was wiped before it was given back, that
 nothing of a password is left after Argon2, and what a real core dump holds. The layer that
@@ -283,6 +285,9 @@ Outside krypto:
   underlying construction — XChaCha20-Poly1305
 - NIST SP 800-38D — AES-256-GCM
 - RFC 9106 — Argon2
+- RFC 10073 — ML-DSA-65 with Ed25519, the hybrid signature, whose published signatures are
+  verified
+- RFC 9180 — HPKE, whose test vectors are used
 - Linux manual pages: getrandom(2), random(4), close_range(2)
 
 ## 9. Revision history

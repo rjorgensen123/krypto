@@ -415,7 +415,7 @@ def test_hpke_seal_open():
     secret, public = exchange.x25519_keypair()
     envelope = hpke.hpke_seal(public, b"test/hpke", b"aad", k.SecretBuf.from_vec(b"secret message"))
     assert envelope[:5] == b"FAFH\x01"
-    assert envelope[5:7] == hpke.HPKE_KEM_ID.to_bytes(2, "big")
+    assert envelope[5:7] == hpke.HPKE_KEM_X25519_ID.to_bytes(2, "big")
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"aad", envelope)) == b"secret message"
     with pytest.raises(k.AuthError):
         hpke.hpke_open(secret, b"test/hpke", b"other", envelope)
@@ -510,6 +510,32 @@ def test_ed25519_and_ecdsa_warn_and_the_hybrid_does_not():
         assert sign.mldsa65_ed25519_public(private) == public
         sig = sign.mldsa65_ed25519_sign(private, b"example/v1", b"message")
         sign.mldsa65_ed25519_verify(public, b"example/v1", b"message", sig)
+
+
+def test_each_deprecated_function_warns_on_its_own():
+    """Each of the nine deprecated functions gives its `DeprecationWarning`
+    itself (0.10.0): one call in each `pytest.warns` block."""
+    ed25519 = "Ed25519 used alone is on the way out"
+    p256 = "ECDSA P-256 is on the way out"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        seed, public = sign.ed25519_keypair()
+        sig = sign.ed25519_sign(seed, b"m")
+        pkcs8, p256_public = sign.ecdsa_p256_keypair()
+        p256_sig = sign.ecdsa_p256_sign(pkcs8, b"m")
+    for match, call, args in [
+        (ed25519, sign.ed25519_keypair, ()),
+        (ed25519, sign.ed25519_public, (seed,)),
+        (ed25519, sign.ed25519_sign, (seed, b"m")),
+        (ed25519, sign.ed25519_verify, (public, b"m", sig)),
+        (ed25519, sign.ed25519_verify_relaxed, (public, b"m", sig)),
+        (p256, sign.ecdsa_p256_keypair, ()),
+        (p256, sign.ecdsa_p256_public, (pkcs8,)),
+        (p256, sign.ecdsa_p256_sign, (pkcs8, b"m")),
+        (p256, sign.ecdsa_p256_verify, (p256_public, b"m", p256_sig)),
+    ]:
+        with pytest.warns(DeprecationWarning, match=match):
+            call(*args)
 
 
 def test_encodings_and_utilities():

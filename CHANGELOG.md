@@ -42,6 +42,23 @@ The install lines, `SECURITY.md` and the floor of `docs/API.md` name 0.10.0, `do
 row for this version, and sentences in `docs/` and `spec/` that left out HPKE, X-Wing or ML-DSA are
 corrected.
 
+### ⚠ Fixed — the stack overwrite after the HPKE operations reaches all of the work *(2026-12-05)*
+
+After an X-Wing key pair, seal, open or upgrade in an optimised build, krypto overwrote 16 KiB of
+stack where the work used about 35 kB, and parts of a new ML-KEM private key were left below it. The
+size is now set from a measurement: 56 KiB, and 152 KiB in a debug build.
+
+### ⚠ Changed — two HPKE constants have new names *(2026-12-05)*
+
+`HPKE_KEM_ID` is now `HPKE_KEM_X25519_ID` and `HPKE_ENC_LEN` is `HPKE_X25519_ENC_LEN`: they carry
+the values of X25519, and the default KEM is X-Wing.
+
+### Changed — tests and texts after a review of what is new *(2026-12-05)*
+
+Tests for rules that had none, among them envelopes crossing between the library and the binding.
+`krypto-cli inspect` names an X-Wing public key by its length, `x-wing` is built without its
+`getrandom` feature, and the documents state the stack a thread needs for the hybrid and for HPKE.
+
 ## [0.10.0-rc1] — 2026-12-05
 
 *A release candidate for 0.10.0. HPKE (RFC 9180) comes in: an envelope sealed to a public key, with

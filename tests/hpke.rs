@@ -5,10 +5,10 @@
 use krypto::exchange::{x25519_keypair, X25519_KEY_LEN};
 use krypto::hpke::{
     hpke_kem_keypair, hpke_kem_keypair_with, hpke_open, hpke_open_with, hpke_seal, hpke_seal_with,
-    hpke_upgrade, Aead, Kem, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KEM_ID,
+    hpke_upgrade, Aead, Kem, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KEM_X25519_ID,
     HPKE_KEM_XWING_ID, HPKE_XWING_PUBLIC_LEN, HPKE_XWING_SECRET_LEN, MAX_HPKE_ENVELOPE_BYTES,
 };
-use krypto::{Error, SecretBuf, MAX_DATA_BYTES};
+use krypto::{Error, SecretBuf, MAX_AAD_BYTES, MAX_DATA_BYTES};
 
 fn secret(b: &[u8]) -> SecretBuf {
     SecretBuf::from_vec(b.to_vec()).unwrap()
@@ -115,7 +115,7 @@ fn an_x25519_envelope_over_its_limit_is_format() {
     let limit = MAX_DATA_BYTES + 11 + 32 + 16;
     let (recipient_secret, _) = x25519_keypair().unwrap();
     let mut long = vec![0u8; limit + 1];
-    long[..HPKE_HEADER_LEN].copy_from_slice(&header(HPKE_KEM_ID));
+    long[..HPKE_HEADER_LEN].copy_from_slice(&header(HPKE_KEM_X25519_ID));
     assert!(long.len() <= MAX_HPKE_ENVELOPE_BYTES);
     assert!(matches!(
         hpke_open(&recipient_secret, b"ctx", b"", &long),
@@ -220,6 +220,28 @@ fn hpke_seal_input_limits() {
     ));
 }
 
+/// At open, an empty `info` and an `aad` over `MAX_AAD_BYTES` are `Format`,
+/// for both KEMs; without these checks both would be `Auth`.
+#[test]
+fn hpke_open_refuses_an_empty_info_and_an_aad_over_its_limit() {
+    let long_aad = vec![0u8; MAX_AAD_BYTES + 1];
+    for (recipient_secret, public, _) in recipients() {
+        let envelope = hpke_seal(&public, b"ctx", b"", &secret(b"x")).unwrap();
+        let res = hpke_open(&recipient_secret, b"", b"", &envelope);
+        assert!(matches!(res, Err(Error::Format(_))), "empty info: {res:?}");
+        let res = hpke_open(&recipient_secret, b"ctx", &long_aad, &envelope);
+        assert!(matches!(res, Err(Error::Format(_))), "long aad: {res:?}");
+    }
+}
+
+/// A 32-byte recipient public key of all zeros, which `hpke_seal` takes as an
+/// X25519 key, is non-contributory and so `Auth` at sealing.
+#[test]
+fn an_all_zero_x25519_key_is_auth_at_sealing() {
+    let res = hpke_seal(&[0u8; X25519_KEY_LEN], b"ctx", b"", &secret(b"m"));
+    assert!(matches!(res, Err(Error::Auth)), "{res:?}");
+}
+
 /// An X-Wing public key whose X25519 part, its last 32 bytes, is
 /// non-contributory is `Auth` at sealing, as such an X25519 key is: the
 /// all-zero key, and a real key with its last 32 bytes set to zero. The real
@@ -279,7 +301,7 @@ fn hpke_kem_is_chosen_by_key_and_read_from_envelope() {
     let info = b"ctx";
 
     let env_x = hpke_seal(&x_public, info, b"", &secret(b"m")).unwrap();
-    assert_eq!(&env_x[5..7], &HPKE_KEM_ID.to_be_bytes());
+    assert_eq!(&env_x[5..7], &HPKE_KEM_X25519_ID.to_be_bytes());
     let env_w = hpke_seal(&xw_public, info, b"", &secret(b"m")).unwrap();
     assert_eq!(&env_w[5..7], &HPKE_KEM_XWING_ID.to_be_bytes());
 
@@ -328,7 +350,7 @@ fn hpke_kem_keypair_with_makes_keys_of_the_named_kem() {
 fn hpke_seal_with_writes_the_named_algorithms() {
     let (x_secret, x_public) = x25519_keypair().unwrap();
     let (xw_secret, xw_public) = hpke_kem_keypair().unwrap();
-    let x = (Kem::X25519, HPKE_KEM_ID, &x_secret, &x_public[..]);
+    let x = (Kem::X25519, HPKE_KEM_X25519_ID, &x_secret, &x_public[..]);
     let xw = (Kem::XWing, HPKE_KEM_XWING_ID, &xw_secret, &xw_public[..]);
     let m = secret(b"m");
     for ((kem, kem_id, private, public), (_, _, _, other_public)) in [(x, xw), (xw, x)] {

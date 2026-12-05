@@ -131,9 +131,11 @@ someone has already recorded is as exposed as it was (section 4).
   schedule's `secret`) are zeroized on drop, and the stack below the operation is overwritten
   afterwards, success or failure (SPEC-memory §6).
 - The X25519 all-zero (non-contributory) result is refused with an authentication error
-  (RFC 9180 §7.1.4), as key agreement already does. The same holds for the X25519 part of an
-  X-Wing key, when sealing and when opening: a key of all zeros would otherwise give an
-  envelope that anyone can open.
+  (RFC 9180 §7.1.4), as key agreement already does. Sealing refuses an X-Wing key whose
+  X25519 part is non-contributory with an authentication error too: a key of all zeros would
+  otherwise give an envelope that anyone can open. In an upgrade such a new key is a format
+  error, as every fault of the new key is (section 2.1). When opening, it is the X25519 part
+  of `enc` that is checked, and a non-contributory one is an authentication error.
 - Open failure is an authentication error; a malformed envelope — cut short of its header or
   its `enc`, not krypto's magic, an unknown version or algorithm id, over the limit — is a
   format error. A body shorter than the tag is a changed envelope and an authentication
@@ -144,8 +146,8 @@ someone has already recorded is as exposed as it was (section 4).
   of the recipient's private key (§9.7.3, §9.7.4). The caller authenticates the peer's public
   key by its own means, as with key agreement today. One-shot use has no sequence number to
   overflow.
-- The public surface follows SPEC-interfaces: every public name is in the API document and
-  mirrored in the Python binding, function for function.
+- The public surface: every public name is in the API document, and the Python binding
+  mirrors it function for function, as SPEC-interfaces gives the binding the library's surface.
 
 ## 4. Post-quantum and the threat model
 

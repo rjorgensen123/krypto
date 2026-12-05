@@ -99,6 +99,9 @@ write treats an unexpected `Format`, `WrongKey` or `Io` on data it wrote itself 
 What krypto does not detect:
 
 - an older valid blob in place of a newer one, or a blob moved where nothing binds it;
+- an HPKE envelope replaced with one sealed to the same public key: an envelope says nothing
+  about who sealed it (base mode, SPEC-hpke section 3), so whoever can write where an envelope
+  is kept can put one of their own there, and it opens;
 - an older copy of a store file where the caller keeps no anchor, and a swapped store file
   where it does not compare the store's key id;
 - in a version 1 store file: removed and added entries, older values of single entries, and
@@ -143,8 +146,11 @@ What remains with the caller:
   release (SPEC-memory).
 - **Where a secret is:** derived keys, keys from passwords and random secrets go straight into
   protected memory; a decrypted plaintext, an agreed secret, a new ECDSA or X-Wing private key, a key
-  read from a file and the ML-DSA key expanded for a hybrid signature or key pair are in
-  ordinary memory for the length of the operation, and that buffer is then wiped (SPEC-memory).
+  read from a file and the ML-DSA key expanded for a hybrid signature, a key pair or the public
+  key of a private key are in ordinary memory for the length of the operation, and that buffer
+  is then wiped; an X-Wing private key that opens or upgrades an envelope is copied out of
+  protected memory and expanded into the ML-KEM decapsulation key and an X25519 secret in
+  ordinary memory, wiped when dropped, with the stack overwritten afterwards (SPEC-memory).
 - **The stack is overwritten** after the operations SPEC-memory names: a measure, not a
   guarantee, sized on the supported platform, and not done after signing with Ed25519 or
   ECDSA, or after key agreement.

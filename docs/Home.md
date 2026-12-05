@@ -39,7 +39,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Unlock data with a password** | the key is derived, and no password hash is stored beside the data; the encrypted data itself can still be used to test guesses |
 | **Put a seal on something** | so it can be proven unchanged afterwards |
 | **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), for new use; *(0.10.0)* Ed25519 alone and ECDSA P-256 are on the way out — prove a message came from you |
-| **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes |
+| **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes of the program's own format; *(0.10.0)* krypto's own envelope is `hpke`, the next row |
 | **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
 | **Tighten the process itself** | memory, privileges, open file descriptors — and finally the whole filesystem. Each step is one call |

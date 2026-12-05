@@ -45,7 +45,7 @@ p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
 # expanded signing key when it is dropped. The default `getrandom` is left off.
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "rand_core", "zeroize"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
-x-wing = { version = "0.1.1", features = ["getrandom", "zeroize"] }
+x-wing = { version = "0.1.1", features = ["zeroize"] }
 
 # argon2 in debug builds is painfully slow (the High preset costs ~30 s per
 # hash); optimize just that dependency so `cargo test` stays usable. Release

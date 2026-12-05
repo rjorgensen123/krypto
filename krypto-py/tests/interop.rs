@@ -14,6 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use krypto::hpke::{self, Kem, HPKE_KEM_X25519_ID, HPKE_KEM_XWING_ID};
 use krypto::password::{self, Preset};
 use krypto::{
     exchange, sign, Alg, DerivedKey, Error, MasterKey, SecretBuf, SecretStore, SecretString,
@@ -275,6 +276,36 @@ fn passwords_signatures_and_key_agreement_cross_both_ways() {
         dir.read("python/base64"),
         krypto::base64::encode(&message).unwrap().as_bytes()
     );
+}
+
+/// An X-Wing and an X25519 envelope cross both ways (0.10.0): Rust seals to
+/// key pairs of its own and the peer opens with the private keys Rust wrote;
+/// the peer seals to key pairs of its own and Rust opens with the private
+/// keys the peer wrote.
+#[test]
+fn hpke_envelopes_cross_both_ways() {
+    let dir = Dir::new("hpke");
+    let message = krypto::random_bytes(1000).unwrap();
+    dir.write("message", &message);
+    for (name, (private, public)) in [
+        ("xwing", hpke::hpke_kem_keypair().unwrap()),
+        ("x25519", hpke::hpke_kem_keypair_with(Kem::X25519).unwrap()),
+    ] {
+        private.expose(|b| dir.write(&format!("rust/{name}.private"), b));
+        let envelope = hpke::hpke_seal(&public, CONTEXT, AAD, &secret(&message)).unwrap();
+        dir.write(&format!("rust/{name}.envelope"), &envelope);
+    }
+
+    peer("hpke", &dir);
+
+    for (name, kem_id) in [("xwing", HPKE_KEM_XWING_ID), ("x25519", HPKE_KEM_X25519_ID)] {
+        let private = secret(&dir.read(&format!("python/{name}.private")));
+        let envelope = dir.read(&format!("python/{name}.envelope"));
+        assert_eq!(envelope[5..7], kem_id.to_be_bytes(), "{name}");
+        hpke::hpke_open(&private, CONTEXT, AAD, &envelope)
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+            .expose(|b| assert_eq!(b, message, "{name}"));
+    }
 }
 
 #[test]

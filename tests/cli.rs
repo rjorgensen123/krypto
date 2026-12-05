@@ -310,15 +310,23 @@ fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
 }
 
 /// `inspect` names the hybrid signature's public key (1984 bytes) and
-/// signature (3373 bytes) by their length only (0.10.0).
+/// signature (3373 bytes), and an X-Wing public key (1216 bytes), by their
+/// length only (0.10.0).
 #[test]
 fn inspect_names_the_hybrid_signature_by_its_length() {
-    for (len, what) in [(1984, "public key"), (3373, "signature")] {
+    for (len, what) in [
+        (
+            1984,
+            "an ML-DSA-65 with Ed25519 public key (krypto's hybrid signature)",
+        ),
+        (
+            3373,
+            "an ML-DSA-65 with Ed25519 signature (krypto's hybrid signature)",
+        ),
+        (1216, "an X-Wing public key (krypto's HPKE)"),
+    ] {
         let out = run(&["inspect"], &vec![0xff; len]);
-        let want = format!(
-            "{len} bytes\n  could be    an ML-DSA-65 with Ed25519 {what} (krypto's hybrid \
-             signature)\n  note        by its length only"
-        );
+        let want = format!("{len} bytes\n  could be    {what}\n  note        by its length only");
         assert_eq!((out.code, text(&out)), (0, want), "{}", out.stderr);
     }
 }
@@ -986,6 +994,63 @@ fn verify_checks_a_hybrid_signature_under_its_context() {
     let out = verify("mldsa65-ed25519", "my-app/v2");
     assert_eq!(out.code, 3, "{}", out.stderr);
     let out = verify("ed25519", "my-app/v1");
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--context is for --alg mldsa65-ed25519 only"),
+        "{}",
+        out.stderr
+    );
+}
+
+/// `verify --alg mldsa65-ed25519` (0.10.0): a `--public` or a `--signature`
+/// one hex character pair over its limit, 3968 and 6746 characters, is a
+/// wrong call whose message names the flag and the limit; a `--context` of
+/// 256 bytes is a wrong call, and so is `--context` with `--alg p256`.
+#[test]
+fn verify_refuses_hybrid_arguments_over_their_limits() {
+    let (private, public) = krypto::sign::mldsa65_ed25519_keypair().unwrap();
+    let message = b"a message";
+    let sig = krypto::sign::mldsa65_ed25519_sign(&private, b"", message).unwrap();
+    let (public, sig) = (hex::encode(&public).unwrap(), hex::encode(&sig).unwrap());
+    assert_eq!((public.len(), sig.len()), (3968, 6746));
+    let verify = |alg: &str, public: &str, sig: &str, context: Option<&str>| {
+        let mut args = vec![
+            "verify",
+            "--alg",
+            alg,
+            "--public",
+            public,
+            "--signature",
+            sig,
+        ];
+        if let Some(context) = context {
+            args.extend(["--context", context]);
+        }
+        run(&args, message)
+    };
+
+    let out = verify("mldsa65-ed25519", &format!("{public}00"), &sig, None);
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--public takes at most 3968 characters"),
+        "{}",
+        out.stderr
+    );
+    let out = verify("mldsa65-ed25519", &public, &format!("{sig}00"), None);
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--signature takes at most 6746 characters"),
+        "{}",
+        out.stderr
+    );
+    let long_context = "c".repeat(256);
+    let out = verify("mldsa65-ed25519", &public, &sig, Some(&long_context));
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(out.stderr.contains("max 255"), "{}", out.stderr);
+    let out = verify("p256", &public, &sig, Some(""));
     assert_eq!(out.code, 2, "{}", out.stderr);
     assert!(
         out.stderr

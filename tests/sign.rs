@@ -709,6 +709,32 @@ fn mldsa65_ed25519_a_signature_that_does_not_hold_is_auth() {
     )));
 }
 
+/// A signature whose ML-DSA half does not decode is `Auth`, not `Format`.
+/// Byte 3308 is the last byte of the ML-DSA half's hints, the count of hints
+/// up to its last polynomial; 0xff is above the 55 hints ML-DSA-65 allows, so
+/// the half does not decode.
+#[test]
+fn mldsa65_ed25519_an_mldsa_half_that_does_not_decode_is_auth() {
+    let (private, public) = mldsa65_ed25519_keypair().unwrap();
+    let mut sig = mldsa65_ed25519_sign(&private, b"context", b"a message").unwrap();
+    sig[3308] = 0xff;
+    assert!(matches!(
+        mldsa65_ed25519_verify(&public, b"context", b"a message", &sig),
+        Err(Error::Auth)
+    ));
+}
+
+/// Both halves of a new key pair are drawn fresh: two key pairs differ in
+/// the ML-DSA-65 public key (the first 1952 bytes) and in the Ed25519 public
+/// key (the last 32).
+#[test]
+fn mldsa65_ed25519_two_key_pairs_differ_in_both_halves() {
+    let (_private_a, a) = mldsa65_ed25519_keypair().unwrap();
+    let (_private_b, b) = mldsa65_ed25519_keypair().unwrap();
+    assert_ne!(a[..1952], b[..1952]);
+    assert_ne!(a[1952..], b[1952..]);
+}
+
 /// A context over 255 bytes, at signing and at verifying, and a key or a
 /// signature of the wrong length are `Format`; so are an Ed25519 public key
 /// and signature handed to the hybrid's verify.

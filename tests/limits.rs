@@ -6,6 +6,7 @@
 //! so `Format` is the limit's answer. The content and the secret types are in
 //! `tests/secret.rs`.
 
+use krypto::hpke::{hpke_kem_keypair, hpke_seal, hpke_seal_with, Aead, Kem};
 #[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair, ed25519_sign,
@@ -271,11 +272,12 @@ fn working_memory_that_cannot_be_reserved_gives_hardening() {
     );
 }
 
-/// (0.9.0) `seal` and `seal_with_aad` refuse a plaintext over
-/// `MAX_DATA_BYTES` themselves. The plaintext is a `SecretBuf`, and
-/// `from_vec` already refuses that much, so it is made with the caller's own
-/// limit: 64 MiB of locked memory, the most any test holds. Without the
-/// check both calls would give a blob.
+/// (0.9.0) `seal` and `seal_with_aad`, and (0.10.0) `hpke::hpke_seal` and
+/// `hpke::hpke_seal_with`, refuse a plaintext over `MAX_DATA_BYTES`
+/// themselves. The plaintext is a `SecretBuf`, and `from_vec` already refuses
+/// that much, so it is made with the caller's own limit: 64 MiB of locked
+/// memory, the most any test holds. Without the check the first two calls
+/// would give a blob, and the last two an envelope.
 #[test]
 fn a_plaintext_over_max_data_bytes_gives_format() {
     let master = MasterKey::from_bytes(SecretBuf::from_vec(vec![7u8; 32]).unwrap()).unwrap();
@@ -289,4 +291,20 @@ fn a_plaintext_over_max_data_bytes_gives_format() {
         Alg::Aegis256,
         b"aad"
     )));
+    let (_, public) = hpke_kem_keypair().unwrap();
+    assert!(
+        is_format(hpke_seal(&public, b"limits/plaintext", b"", &over)),
+        "hpke_seal"
+    );
+    assert!(
+        is_format(hpke_seal_with(
+            Kem::XWing,
+            Aead::Aes256Gcm,
+            &public,
+            b"limits/plaintext",
+            b"",
+            &over
+        )),
+        "hpke_seal_with"
+    );
 }

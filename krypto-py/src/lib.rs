@@ -1184,14 +1184,14 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add_function(wrap_pyfunction!(x25519_shared, s)?)
     })?;
     submodule(m, "hpke", |s| {
-        s.add("HPKE_KEM_ID", krypto::hpke::HPKE_KEM_ID)?;
+        s.add("HPKE_KEM_X25519_ID", krypto::hpke::HPKE_KEM_X25519_ID)?;
         s.add("HPKE_KEM_XWING_ID", krypto::hpke::HPKE_KEM_XWING_ID)?;
         s.add("HPKE_KDF_ID", krypto::hpke::HPKE_KDF_ID)?;
         s.add(
             "HPKE_AEAD_AES256GCM_ID",
             krypto::hpke::HPKE_AEAD_AES256GCM_ID,
         )?;
-        s.add("HPKE_ENC_LEN", krypto::hpke::HPKE_ENC_LEN)?;
+        s.add("HPKE_X25519_ENC_LEN", krypto::hpke::HPKE_X25519_ENC_LEN)?;
         s.add("HPKE_XWING_ENC_LEN", krypto::hpke::HPKE_XWING_ENC_LEN)?;
         s.add("HPKE_XWING_PUBLIC_LEN", krypto::hpke::HPKE_XWING_PUBLIC_LEN)?;
         s.add("HPKE_XWING_SECRET_LEN", krypto::hpke::HPKE_XWING_SECRET_LEN)?;

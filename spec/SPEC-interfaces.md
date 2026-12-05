@@ -1,6 +1,6 @@
 # SPEC-interfaces — the library, the Python binding and the command-line tool
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
 
 This document specifies the three ways into krypto: what they share, how far each reaches,
 where they differ, and why there are three.
@@ -83,8 +83,8 @@ blob sealed with any other value in the field, such as a store's key id.
 
 ## 5. What holds for all three
 
-- The formats: SPEC-blob, SPEC-secretstore, and the forms of keys, hashes and signatures in
-  SPEC-keys and SPEC-primitives.
+- The formats: SPEC-blob, SPEC-hpke, SPEC-secretstore, and the forms of keys, hashes and
+  signatures in SPEC-keys and SPEC-primitives.
 - The classes of answer and the limits: SPEC-answers.
 - The platform: Linux on x86_64.
 
@@ -95,6 +95,7 @@ Inside krypto:
 - `spec/SPEC-memory.md` — protected memory, and hardening
 - `spec/SPEC-keys.md` — the master key, contexts, salts and presets
 - `spec/SPEC-blob.md` — the blob and its key id field
+- `spec/SPEC-hpke.md` — the envelope sealed to a public key
 - `spec/SPEC-secretstore.md` — the store file
 - `spec/SPEC-primitives.md` — signatures and encodings
 - `spec/SPEC-answers.md` — the classes of answer and the limits
@@ -106,3 +107,4 @@ Outside krypto: none.
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-05 | SPEC-hpke among the formats |

@@ -36,9 +36,10 @@
 //!   quantum computer; use the hybrid.
 //!
 //! Private keys cross the API only as [`SecretBuf`]: secrets cross APIs only as krypto types.
-//! A key or a signature of the wrong length or encoding is [`Error::Format`];
-//! a signature of the right form that does not hold is [`Error::Auth`], and
-//! for the hybrid that includes a signature whose ML-DSA half does not decode.
+//! A key of the wrong length or encoding, a signature of the wrong length and
+//! an ECDSA signature that is not DER are [`Error::Format`]; a signature that
+//! does not hold is [`Error::Auth`], and for the hybrid that includes a
+//! signature whose ML-DSA half does not decode.
 
 use std::fmt;
 

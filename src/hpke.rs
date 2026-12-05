@@ -37,7 +37,7 @@
 //! A magic, a version or an id krypto does not know is a hard failure, never a
 //! guess.
 //!
-//! Base mode authenticates no one (RFC 9180 §9.1): whoever holds the
+//! Base mode authenticates no one (RFC 9180 §9.1.2, §9.8): whoever holds the
 //! recipient's public key can seal; the caller authenticates the peer's public
 //! key by its own means.
 //!
@@ -72,7 +72,7 @@ const FORMAT_VER: u8 = 1;
 
 /// KEM: DHKEM(X25519, HKDF-SHA256) — IANA HPKE codepoint 0x0020, the `kem_id`
 /// of [`Kem::X25519`].
-pub const HPKE_KEM_ID: u16 = 0x0020;
+pub const HPKE_KEM_X25519_ID: u16 = 0x0020;
 /// KEM: X-Wing (MLKEM768-X25519), post-quantum hybrid — IANA HPKE codepoint
 /// 0x647A, the `kem_id` of [`Kem::XWing`].
 pub const HPKE_KEM_XWING_ID: u16 = 0x647A;
@@ -83,7 +83,7 @@ pub const HPKE_KDF_ID: u16 = 0x0001;
 pub const HPKE_AEAD_AES256GCM_ID: u16 = 0x0002;
 
 /// Length of `enc` for the X25519 KEM (an X25519 public key).
-pub const HPKE_ENC_LEN: usize = X25519_KEY_LEN;
+pub const HPKE_X25519_ENC_LEN: usize = X25519_KEY_LEN;
 /// Length of `enc` for the X-Wing KEM (an ML-KEM-768 ciphertext plus an X25519
 /// public key).
 pub const HPKE_XWING_ENC_LEN: usize = 1120;
@@ -182,7 +182,7 @@ impl Kem {
     fn id(self) -> u16 {
         match self {
             Kem::XWing => HPKE_KEM_XWING_ID,
-            Kem::X25519 => HPKE_KEM_ID,
+            Kem::X25519 => HPKE_KEM_X25519_ID,
         }
     }
     fn from_id(id: u16) -> Option<Kem> {
@@ -199,7 +199,7 @@ impl Kem {
     fn enc_len(self) -> usize {
         match self {
             Kem::XWing => HPKE_XWING_ENC_LEN,
-            Kem::X25519 => HPKE_ENC_LEN,
+            Kem::X25519 => HPKE_X25519_ENC_LEN,
         }
     }
     /// Length of a public key.
@@ -1124,18 +1124,20 @@ fn key_schedule_for_suite_id(
 
 /// How much of the stack is overwritten after the crypto of each key pair,
 /// seal and open of this module, the halves of an upgrade included
-/// (SPEC-memory §6). Sized like `AEAD_SCRUB_BYTES` in aead.rs — whose
-/// measurement covers the cipher family:
-/// below the caller of `seal`/`open` the deepest of the three algorithms used
-/// about 9.9 KiB in an optimised build and 55.9 KiB in a debug build — with
-/// margin for the ML-KEM-768 frames the X-Wing path adds on top. The HKDF/HMAC
-/// state of the dependencies and the AEAD key copies live in the helpers'
-/// frames, so the helpers are `#[inline(never)]` and the overwrite reaches
-/// them.
+/// (SPEC-memory §6). The KEMs, HKDF and the AEAD leave copies of the keys and
+/// secrets they work on in the stack frames they used. Measured below the
+/// caller of the public functions, without the overwrite, the X-Wing paths
+/// used about 30.2 KiB (a key pair), 30.6 KiB (a seal), 34.3 KiB (an open,
+/// that succeeds or fails) and 34.4 KiB (an upgrade) in an optimised build,
+/// and about 86.1, 87.2, 92.1 and 92.6 KiB in a debug build; the X25519 paths
+/// used at most about 10.4 KiB and 31.1 KiB. The size adds some to spare. The
+/// HKDF/HMAC state of the dependencies and the AEAD key copies live in the
+/// helpers' frames, so the helpers are `#[inline(never)]` and the overwrite
+/// reaches them. It is a measure, not a guarantee.
 #[cfg(not(debug_assertions))]
-const HPKE_SCRUB_BYTES: usize = 16 * 1024;
+const HPKE_SCRUB_BYTES: usize = 56 * 1024;
 #[cfg(debug_assertions)]
-const HPKE_SCRUB_BYTES: usize = 96 * 1024;
+const HPKE_SCRUB_BYTES: usize = 152 * 1024;
 
 /// Kept out of line, so the caller's `scrub_stack` reaches the cipher's key
 /// copies, as `primitive_seal`/`primitive_open` are (aead.rs).

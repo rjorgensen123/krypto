@@ -3,7 +3,8 @@
 //!
 //! krypto provides the *primitive*; the envelope **format** (header, AAD
 //! layout, magic) belongs to the consumer — nettls's `NETENV` envelope is
-//! built from exactly this plus krypto's HKDF and AEAD. Private keys cross
+//! built from exactly this plus krypto's HKDF and AEAD — with one exception
+//! (0.10.0): krypto's own envelope is [`crate::hpke`]. Private keys cross
 //! the API only as [`SecretBuf`]; the shared
 //! secret comes back as a [`SecretBuf`] and should be fed through
 //! [`crate::MasterKey::derive`] (HKDF) before use — never used raw as a key.

@@ -12,8 +12,8 @@
 use std::cell::Cell;
 
 use krypto::hpke::{
-    HPKE_AEAD_AES256GCM_ID, HPKE_ENC_LEN, HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_ID,
-    HPKE_KEM_XWING_ID, HPKE_TAG_LEN, HPKE_XWING_ENC_LEN,
+    HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_X25519_ID, HPKE_KEM_XWING_ID,
+    HPKE_TAG_LEN, HPKE_X25519_ENC_LEN, HPKE_XWING_ENC_LEN, HPKE_XWING_PUBLIC_LEN,
 };
 use krypto::sign::{MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN};
 use krypto::{base64, blob_key_id, hex};
@@ -331,7 +331,11 @@ const HPKE_KEMS: [(u16, &str, usize); 2] = [
         "X-Wing (MLKEM768-X25519)",
         HPKE_XWING_ENC_LEN,
     ),
-    (HPKE_KEM_ID, "DHKEM(X25519, HKDF-SHA256)", HPKE_ENC_LEN),
+    (
+        HPKE_KEM_X25519_ID,
+        "DHKEM(X25519, HKDF-SHA256)",
+        HPKE_X25519_ENC_LEN,
+    ),
 ];
 
 /// The KDFs an HPKE envelope can name: the id and the name (0.10.0).
@@ -623,8 +627,8 @@ fn by_length(input: &[u8]) -> Option<Finding> {
     match input.len() {
         32 => Some(Finding::new("32 bytes").fact(
             "could be",
-            "an Ed25519 or X25519 public key, an Ed25519 seed, an X25519 private key, \
-             a krypto master key or a SHA-256 hash; the length alone cannot tell them apart",
+            "an Ed25519 or X25519 public key, an Ed25519 seed, an X25519 or X-Wing private \
+             key, a krypto master key or a SHA-256 hash; the length alone cannot tell them apart",
         )),
         64 => Some(Finding::new("64 bytes").fact(
             "could be",
@@ -650,6 +654,12 @@ fn by_length(input: &[u8]) -> Option<Finding> {
                     "could be",
                     "an ML-DSA-65 with Ed25519 signature (krypto's hybrid signature)",
                 )
+                .fact("note", "by its length only"),
+        ),
+        // An X-Wing public key, from krypto's HPKE (0.10.0).
+        HPKE_XWING_PUBLIC_LEN => Some(
+            Finding::new(format!("{HPKE_XWING_PUBLIC_LEN} bytes"))
+                .fact("could be", "an X-Wing public key (krypto's HPKE)")
                 .fact("note", "by its length only"),
         ),
         n => text::hash_by_length(n)
