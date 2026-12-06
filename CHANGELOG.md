@@ -19,6 +19,11 @@ with it during a transition. No code changed.
 program can store the private key alone. The caller names the KEM the key was made for: the private
 key does not say which, and naming another gives a valid key that is not the one that was handed out.
 
+### Changed — README, Home and the API reference follow *(2026-12-06)*
+
+`README.md`, `docs/Home.md` and `docs/API.md` now say that an old key may vouch for a new hybrid key
+during the move, and that an HPKE recipient stores the private key alone.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

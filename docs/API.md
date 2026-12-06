@@ -738,6 +738,13 @@ hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new
 the new public key, and sign with it. A program that does not move stays on the version of krypto
 it has.
 
+*(0.10.0)* The old key may vouch for the new one during the move: its holder signs the new hybrid
+public key with it, as a message, with the functions below. That reuses no key material, and no
+function of krypto is made for it. Such a signature is no stronger than the old scheme, and the old
+schemes have no context, so what the old key signs for this must not be mistakable for anything
+else it signs; what that is, and whether to take a new key on such a signature, is for the caller to
+decide ([Usage](Usage.md#signing-and-verifying)).
+
 *(0.10.0)* ML-DSA-65 with Ed25519, the hybrid of RFC 10073 (`id-MLDSA65-Ed25519-SHA512`), is the
 signature for new use, in the RFC's raw byte forms: a 64-byte private key (the ML-DSA-65 seed,
 then the Ed25519 seed), a 1984-byte public key (the ML-DSA-65 public key, 1952 bytes, then the

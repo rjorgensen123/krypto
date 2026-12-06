@@ -40,7 +40,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Put a seal on something** | so it can be proven unchanged afterwards |
 | **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), for new use; *(0.10.0)* Ed25519 alone and ECDSA P-256 are on the way out — prove a message came from you |
 | **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes of the program's own format; *(0.10.0)* krypto's own envelope is `hpke`, the next row |
-| **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs |
+| **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs; *(0.10.0)* the recipient stores the private key alone, and `hpke_kem_public` gives the public key again |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
 | **Tighten the process itself** | memory, privileges, open file descriptors — and finally the whole filesystem. Each step is one call |
 
@@ -49,7 +49,9 @@ quantum computer. They work as before in this version and are marked as deprecat
 uses them gets a warning when it is built. A later version of krypto removes them. Move to the
 hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out
 the new public key, and sign with it. A program that does not move stays on the version of krypto
-it has. From Python, each call of one of them gives a `DeprecationWarning`.
+it has. From Python, each call of one of them gives a `DeprecationWarning`. The old key may vouch
+for the new one during the move, by signing the new public key; that reuses no key material, and
+it is no stronger than the old scheme ([Signing and verifying](Usage.md#signing-and-verifying)).
 
 All of it is there from Rust and from Python. `krypto-py` is the same API in Python, with the
 same names, running the same Rust code inside, so what one seals, the other opens. A small helper,

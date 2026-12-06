@@ -17,7 +17,7 @@ version 2 authenticates the whole file), key rotation (`reseal`, `SecretStore::r
 argon2id password hashing/derivation, signatures
 (the ML-DSA-65 with Ed25519 hybrid, for new use; Ed25519 alone and ECDSA P-256 — ring-compatible —
 are [on the way out](#ed25519-and-ecdsa-p-256-are-on-the-way-out-from-0100)), X25519 key agreement, HPKE (RFC 9180) base-mode
-envelopes to a public key, canonical hex/base64/SHA-256/`ct_eq`
+envelopes to a public key (the recipient stores the private key alone), canonical hex/base64/SHA-256/`ct_eq`
 utilities and process hardening. A thin, opinionated wrapper around established primitives — **no cryptography of our
 own is implemented**.
 
@@ -74,7 +74,9 @@ signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pa
 new public key, and sign with it. A program that does not move stays on the version of krypto it
 has.
 
-From Python, each call of one of them gives a `DeprecationWarning`. How to move:
+From Python, each call of one of them gives a `DeprecationWarning`. The old key may vouch for the
+new one during the move, by signing the new public key; that reuses no key material, and it is no
+stronger than the old scheme. How to move:
 [Signing and verifying](docs/Usage.md#signing-and-verifying) in the usage guide.
 
 ## Getting started
