@@ -35,6 +35,12 @@ no more than `from_vec` with a `bytearray` does.
 
 `README.md` and `docs/Home.md` now say that a secret can be made in place in locked memory.
 
+### Changed — the documents after a check against the code *(2026-12-06)*
+
+The documents and the specification were read against what this candidate adds. They now also say
+what `SecretBuf.fill_with` answers in Python when the `bytearray` cannot be made, and that a secret
+made in place can be larger than 64 MiB when the caller states the limit. No code changed.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

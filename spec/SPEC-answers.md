@@ -111,7 +111,8 @@ genuine.
 
 Everything a caller hands in has an upper bound, checked before the input is used, so whoever
 supplies it does not choose what a call costs. Inputs that are secrets, such as a password,
-are already in protected memory, up to 64 MiB, when their own limit is checked.
+are already in protected memory, bounded when they were put there, when their own limit is
+checked.
 
 | What | Limit | Why this size |
 |---|---|---|
@@ -119,7 +120,7 @@ are already in protected memory, up to 64 MiB, when their own limit is checked.
 | A context, and a salt, for key derivation | at most 1024 bytes each; a context is never empty | They come from command lines and configuration, and an unbounded one is work an attacker sizes. krypto's longest context is 16 + 512 bytes. An empty context would give two purposes one key |
 | A salt for a key from a password | 16 to 1024 bytes | |
 | Associated data for a blob | at most 1024 bytes | The same as for a context; to bind something larger, bind its hash |
-| An amount of data: a plaintext, a message, data for a keyed hash, bytes to encode or decoded, the contents of a secret | at most 64 MiB | Large enough for any secret, message or record krypto is meant for, small enough that one call cannot take the machine's memory; larger data is hashed and the hash is used |
+| An amount of data: a plaintext, a message, data for a keyed hash, bytes to encode or decoded, the contents of a secret | at most 64 MiB; for a secret made in place, or the limit the caller states for that call | Large enough for any secret, message or record krypto is meant for, small enough that one call cannot take the machine's memory; larger data is hashed and the hash is used |
 | A blob | at most 64 MiB plus 86 bytes | The largest plaintext with its header and the longest tag, so every blob krypto seals opens |
 | An HPKE envelope | at most 64 MiB plus 1147 bytes | The largest plaintext with the 11-byte header, the longest `enc` (X-Wing, 1120 bytes) and the 16-byte tag, so every envelope krypto seals opens |
 | `info` and `aad` for HPKE | at most 1024 bytes each; `info` never empty | The same as for a context and for blob associated data |

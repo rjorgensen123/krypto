@@ -47,11 +47,10 @@ impl SecretBuf {
     }
 
     /// A buffer of `len` bytes in locked memory, all zeros, that `fill`
-    /// writes into in place (public from 0.10.0). For a secret the caller
-    /// puts together itself: two joined with a nested `expose`, a part cut
-    /// out of one, a text built around one. `fill` writes straight into
-    /// locked memory, so the secret does not lie in an ordinary buffer on the
-    /// way.
+    /// writes into in place (0.10.0). For a secret the caller puts together
+    /// itself: two joined with a nested `expose`, a part cut out of one, a
+    /// text built around one. `fill` writes straight into locked memory, so
+    /// the secret does not lie in an ordinary buffer on the way.
     ///
     /// `len` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
     /// refused before any memory is locked and before `fill` runs. For a
@@ -73,7 +72,7 @@ impl SecretBuf {
     }
 
     /// [`SecretBuf::fill_with`] with the caller's own limit for this call
-    /// (public from 0.10.0).
+    /// (0.10.0).
     ///
     /// `len` above `limit` is `Error::Format`, refused before any memory is
     /// locked and before `fill` runs. The rest is as for `fill_with`.

@@ -146,8 +146,8 @@ What remains with the caller:
   release (SPEC-memory).
 - **Where a secret is:** derived keys, keys from passwords, random secrets and a secret the
   caller makes in place go straight into protected memory; a decrypted plaintext, an agreed
-  secret, a new ECDSA or X-Wing private key, a key read from a file and the ML-DSA key expanded for a hybrid signature, a key pair or the public
-  key of a private key are in ordinary memory for the length of the operation, and that buffer
+  secret, a new ECDSA or X-Wing private key, a key read from a file and the ML-DSA key expanded
+  for a hybrid signature, a key pair or the public key of a private key are in ordinary memory for the length of the operation, and that buffer
   is then wiped; an X-Wing private key that opens or upgrades an envelope, or whose public key
   is given, is copied out of protected memory and expanded into the ML-KEM decapsulation key
   and an X25519 secret in ordinary memory, wiped when dropped, with the stack overwritten

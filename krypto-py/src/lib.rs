@@ -270,9 +270,10 @@ impl SecretBuf {
     /// ordinary Python memory, so this protects no more than `from_vec` with a
     /// `bytearray`. More than `MAX_DATA_BYTES` is `FormatError` and locked
     /// memory that cannot be had is `HardeningError`; on either, `fill` is not
-    /// called. A `bytearray` whose length `fill` changed is `FormatError`; an
-    /// exception from `fill` comes through as it is; what `fill` returns is
-    /// ignored.
+    /// called, nor when Python cannot make the `bytearray`, which raises
+    /// Python's own exception. A `bytearray` whose length `fill` changed is
+    /// `FormatError`; an exception from `fill` comes through as it is; what
+    /// `fill` returns is ignored.
     #[staticmethod]
     fn fill_with(py: Python<'_>, len: usize, fill: &Bound<'_, PyAny>) -> PyResult<Self> {
         let mut raised = None;

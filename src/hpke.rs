@@ -1185,8 +1185,9 @@ fn key_schedule_for_suite_id(
 
 /// How much of the stack is overwritten after the crypto of each operation
 /// of this module that uses a key: a key pair, the public key of a private
-/// key, a seal and an open, the halves of an upgrade included (SPEC-memory §6). The KEMs, HKDF and the AEAD leave copies
-/// of the keys and secrets they work on in the stack frames they used.
+/// key, a seal and an open, the halves of an upgrade included (SPEC-memory
+/// §6). The KEMs, HKDF and the AEAD leave copies of the keys and secrets they
+/// work on in the stack frames they used.
 /// Measured below the caller of the public functions, without the overwrite,
 /// the X-Wing paths used about 30.2 KiB (a key pair), 30.0 KiB (the public key
 /// of a private key), 30.6 KiB (a seal), 34.3 KiB (an open, that succeeds or

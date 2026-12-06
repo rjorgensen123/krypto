@@ -57,12 +57,14 @@ token = krypto.SecretBuf.from_vec(bytearray(b"api-token"))   # the bytearray is 
 length = password.expose_str(len)    # the function gets the text and its result comes back
 ```
 
-The secret itself lives in Rust's locked memory, as in Rust. Two things are Python's own:
+The secret itself lives in Rust's locked memory, as in Rust. Three things are Python's own:
 
 - What you pass in stays as Python keeps it. A `str` or `bytes` cannot be wiped; a `bytearray`
   given to `SecretBuf.from_vec` is zeroed, also when the call fails, so prefer that.
 - `expose` and `expose_str` hand the function a Python copy, which is neither locked nor wiped.
   Expose only where you must, and do not keep what you get.
+- *(0.10.0)* The buffer `fill_with` and `fill_with_limit` hand your function is a `bytearray` in
+  Python's ordinary memory, zeroed afterwards (below).
 
 Printing gives `SecretBuf([REDACTED], len=32)`. The locked-memory limit counts in the Python
 process: [Secrets in memory](Usage.md#secrets-in-memory). *(0.9.0)* `from_vec` and `from_string`
@@ -90,10 +92,15 @@ than `from_vec` with a `bytearray` does, and the copies `expose` hands the funct
 as always. The overwrite covers the `bytearray` as it is when the function is done. If the
 function changed its size, the interpreter may have moved or cut its storage, and what it left
 behind there krypto cannot reach: one more reason the protection in Python is not that of the
-library. More than `MAX_DATA_BYTES`, or than the limit given to `fill_with_limit`, raises
-`FormatError` before the function is called; an exception from the function comes through as it
-is; a `bytearray` whose length the function changed raises `FormatError`. If the function raises
-and has also changed the length, you get the exception it raised.
+library.
+
+More than `MAX_DATA_BYTES`, or than the limit given to `fill_with_limit`, raises `FormatError`,
+and locked memory that cannot be had raises `HardeningError`; on either the function is not
+called, nor when Python cannot make the `bytearray`, which raises Python's own exception.
+Otherwise the function is called once, also for a length of 0, and what it returns is ignored.
+An exception from the function comes through as it is; a `bytearray` whose length the function
+changed raises `FormatError`. If the function raises and has also changed the length, you get the
+exception it raised.
 
 ---
 
