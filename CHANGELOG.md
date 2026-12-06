@@ -6,6 +6,12 @@ Every notable change to this crate is recorded here. The format follows
 
 ## [0.10.0-rc4]
 
+### Fixed — `prctl` is called as its C declaration has it *(2026-12-06)*
+
+The two `prctl` calls behind `harden_process` and `no_new_privs` passed fewer arguments than the C
+function has, or passed them as 32-bit integers. Both now pass all five, the last four as
+`unsigned long`. What the calls do is unchanged.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

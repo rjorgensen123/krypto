@@ -217,8 +217,11 @@ pub(crate) fn disable_core_dumps() -> Result<(), Error> {
 /// Make the process non-dumpable (`PR_SET_DUMPABLE = 0`). Linux.
 #[cfg(all(target_os = "linux", not(miri)))]
 pub(crate) fn set_not_dumpable() -> Result<(), Error> {
-    // SAFETY: prctl with PR_SET_DUMPABLE and the value 0 takes no pointer.
-    let rc = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) };
+    let (off, unused): (libc::c_ulong, libc::c_ulong) = (0, 0);
+    // SAFETY: prctl is given all five arguments, the last four as
+    // `unsigned long` as its C declaration has them. PR_SET_DUMPABLE with the
+    // value 0 takes no pointer.
+    let rc = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, off, unused, unused, unused) };
     if rc == 0 {
         Ok(())
     } else {
@@ -239,8 +242,11 @@ pub(crate) fn set_not_dumpable() -> Result<(), Error> {
 /// (`prctl(PR_SET_NO_NEW_PRIVS, 1)`). Irreversible by design.
 #[cfg(all(target_os = "linux", not(miri)))]
 pub(crate) fn no_new_privs() -> Result<(), Error> {
-    // SAFETY: prctl with PR_SET_NO_NEW_PRIVS takes only integer arguments.
-    let rc = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
+    let (on, unused): (libc::c_ulong, libc::c_ulong) = (1, 0);
+    // SAFETY: prctl is given all five arguments, the last four as
+    // `unsigned long` as its C declaration has them. PR_SET_NO_NEW_PRIVS with
+    // the value 1 takes only integers, no pointer.
+    let rc = unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, on, unused, unused, unused) };
     if rc == 0 {
         Ok(())
     } else {
