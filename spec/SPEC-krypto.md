@@ -1,6 +1,6 @@
 # SPEC-krypto — what krypto is, how it is built, and why
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This is the top document of krypto's specification. It says what krypto is for, the
 principles it is built on, how its parts fit together, why the main choices were made, and how
@@ -260,7 +260,7 @@ in THREAT-MODEL.
 - **Linux on x86_64,** where it is built and tested and makes its promises. Elsewhere the
   exceptions under "Fail closed" apply.
 - **A Linux kernel with the calls krypto uses:** random bytes from Linux 3.17, closing
-  inherited descriptors from Linux 5.9. Where the first is unavailable or blocked, krypto reads
+  inherited descriptors from Linux 5.9 with glibc 2.34. Where the first is unavailable or blocked, krypto reads
   the random device (SPEC-primitives).
 - **Room to lock memory.** Each secret takes at least one page while it lives; the limit is
   set outside krypto, and SPEC-memory gives the numbers.
@@ -296,3 +296,4 @@ Outside krypto:
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | How algorithms and versions change: read what the data says, write the newest by default, and keep reading what krypto has written; HPKE as the one format for a message sealed to a public key, and SPEC-hpke in the list of documents; signatures name no algorithm; how the HPKE envelope and the hybrid signature are checked |
+| 0.3 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |

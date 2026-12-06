@@ -275,7 +275,8 @@ pub(crate) fn no_new_privs() -> Result<(), Error> {
 }
 
 /// Close every file descriptor above stderr (`close_range(3, MAX)`).
-/// Needs Linux 5.9+; an unavailable syscall is a hard error, not a fallback.
+/// Needs Linux 5.9+ and glibc 2.34+, the first glibc with `close_range`; an
+/// unavailable syscall is a hard error, not a fallback.
 /// The caller (harden.rs) runs it only while no store holds its lock (0.9.0).
 #[cfg(all(target_os = "linux", not(miri)))]
 pub(crate) fn close_inherited_fds() -> Result<(), Error> {
@@ -350,8 +351,15 @@ pub(crate) fn chroot_into(dir: &Path) -> Result<(), Error> {
 fn chroot_here(dir: &Path) -> Result<(), String> {
     let mut entries = std::fs::read_dir(".")
         .map_err(|e| format!("reading chroot target {} failed: {e}", dir.display()))?;
-    if entries.next().is_some() {
-        return Err(format!("chroot target {} is not empty", dir.display()));
+    match entries.next() {
+        None => {}
+        Some(Ok(_)) => return Err(format!("chroot target {} is not empty", dir.display())),
+        Some(Err(e)) => {
+            return Err(format!(
+                "reading chroot target {} failed: {e}",
+                dir.display()
+            ))
+        }
     }
     // SAFETY: a static NUL-terminated path; chroot only reads it.
     if unsafe { libc::chroot(c".".as_ptr()) } != 0 {

@@ -116,5 +116,8 @@ pinned in `krypto-py/requirements-ci.txt`.
   tests hold secrets in locked memory; the README says what limit they need.
 - The Python binding: `maturin develop --locked -m krypto-py/Cargo.toml`, then
   `pytest krypto-py/tests` and `cargo test --locked -p krypto-py`.
+- The tests that depend on the permissions of a directory, in `tests/store.rs`,
+  `tests/harden_store.rs` and `krypto-py/tests`, skip what depends on them when they run as root,
+  which the CI containers do; for an ordinary user they run in full.
 - A rule the code is to keep gets a test that fails when it is broken. CI runs on pull requests and
   on `main`.

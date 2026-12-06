@@ -12,6 +12,13 @@ The two `prctl` calls behind `harden_process` and `no_new_privs` passed fewer ar
 function has, or passed them as 32-bit integers. Both now pass all five, the last four as
 `unsigned long`. What the calls do is unchanged.
 
+### Fixed — `drop_filesystem`: a listing that fails is a read error *(2026-12-06)*
+
+An error while the directory was listed was answered as "is not empty". It is now answered with
+the system's error, as `Io` from the check before the root changes. The documents also say that
+`close_inherited_fds` needs glibc 2.34 beside Linux 5.9, README names `cargo deny check`, and
+`DEVELOPMENT.md` says which tests are skipped when they run as root.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

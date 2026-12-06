@@ -125,7 +125,7 @@ One test holds a secret of 64 MiB in locked memory, so `cargo test` needs a lock
 cargo test                     # incl. official AEAD/signature/DH vectors, that the memory protection and
                                # hardening take effect, a docs guard and a version guard
 cargo clippy --all-targets -- -D warnings
-cargo audit                    # RustSec advisory scan
+cargo deny check               # advisories, licenses, banned crates and sources (deny.toml)
 
 # krypto-py: built with maturin and tested from Python, also against independent
 # implementations (cryptography / argon2-cffi); cargo test checks that it has the

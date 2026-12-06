@@ -78,8 +78,9 @@ pub fn no_new_privs() -> Result<(), Error> {
 ///   through the `getrandom` crate or a descriptor of its own, nor a file
 ///   another thread opens between the closing and the test.
 ///
-/// Requires Linux 5.9+; on an older kernel the call fails — fail-closed,
-/// like everything in this module.
+/// Requires Linux 5.9+ and glibc 2.34+, the first glibc with `close_range`;
+/// on an older kernel the call fails — fail-closed, like everything in this
+/// module.
 pub fn close_inherited_fds() -> Result<(), Error> {
     crate::store::with_no_lock_held(|| {
         ffi::close_inherited_fds()?;
@@ -121,7 +122,10 @@ pub fn drop_filesystem(dir: impl AsRef<Path>) -> Result<(), Error> {
             dir.display()
         )));
     }
-    if std::fs::read_dir(dir)?.next().is_some() {
+    // A listing that fails is an i/o error, as an unreadable directory is;
+    // only an entry that was really read makes the directory not empty.
+    if let Some(entry) = std::fs::read_dir(dir)?.next() {
+        entry?;
         return Err(Error::Hardening(format!(
             "chroot target {} is not empty",
             dir.display()

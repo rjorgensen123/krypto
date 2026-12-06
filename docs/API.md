@@ -1149,7 +1149,7 @@ promises but cannot back still fills the memory.
 ```rust
 pub fn harden_process() -> Result<(), Error>;       // core dumps off + non-dumpable (Linux)
 pub fn no_new_privs() -> Result<(), Error>;         // never gain privileges (PR_SET_NO_NEW_PRIVS)
-pub fn close_inherited_fds() -> Result<(), Error>;  // closes EVERYTHING above stderr (close_range, Linux 5.9+)
+pub fn close_inherited_fds() -> Result<(), Error>;  // closes EVERYTHING above stderr (close_range, Linux 5.9+, glibc 2.34+)
 pub fn drop_filesystem(dir: impl AsRef<Path>) -> Result<(), Error>; // chroot into an EMPTY dir, the process inside it
 ```
 
@@ -1189,7 +1189,7 @@ What the steps leave open: a later change of user or group id resets the mark `h
 to the machine's setting, so call it again after one, and crash handlers inside the process are not
 reached by it. `close_inherited_fds` also closes descriptors libraries hold, and the `/dev/urandom`
 descriptor where the `getrandom` crate has fallen back to it. Where `close_inherited_fds` works at
-all (Linux 5.9 and later), the kernel has the `getrandom` call (Linux 3.17), so that fallback is in
+all (Linux 5.9 and later, with glibc 2.34 or later), the kernel has the `getrandom` call (Linux 3.17), so that fallback is in
 use in two cases: where a seccomp filter blocks the call (`ENOSYS` or `EPERM`), and in a program
 linked statically against glibc, where the `getrandom` crate does not find the function at run time.
 *(0.9.0)* After closing, `close_inherited_fds` asks the random source for one byte. Where the
