@@ -1,6 +1,6 @@
 # SPEC-interfaces — the library, the Python binding and the command-line tool
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies the three ways into krypto: what they share, how far each reaches,
 where they differ, and why there are three.
@@ -60,6 +60,11 @@ made for a Python without the lock.
 - A value that an operation takes over is used up, as in the library; using it afterwards is
   an error of the interpreter, not one of krypto's classes.
 - Each class of answer is an exception of its own, under one common parent.
+- Making a secret in place has the same names as in the library, and not the same protection.
+  The buffer that Python's code writes into is a byte array in the interpreter's ordinary
+  memory; its contents are copied into protected memory when that code is done, and the byte
+  array is then overwritten, as for a secret made from a byte array. What Python wrote was in
+  ordinary memory meanwhile.
 
 Hashing and checking a password, and deriving a key from one, let other Python threads run
 meanwhile, so threads that run them at once each take the preset's memory.
@@ -108,3 +113,4 @@ Outside krypto: none.
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | SPEC-hpke among the formats |
+| 0.3 | 2026-12-06 | Making a secret in place from Python: the same names, not the same protection |

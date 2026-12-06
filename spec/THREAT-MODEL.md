@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Spec version:** 0.4 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.5 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each
@@ -144,9 +144,9 @@ What remains with the caller:
 - **Secrets are held in protected memory:** pages of their own, locked out of swap, kept out
   of core dumps on Linux, fenced by an inaccessible page on each side, and wiped before
   release (SPEC-memory).
-- **Where a secret is:** derived keys, keys from passwords and random secrets go straight into
-  protected memory; a decrypted plaintext, an agreed secret, a new ECDSA or X-Wing private key, a key
-  read from a file and the ML-DSA key expanded for a hybrid signature, a key pair or the public
+- **Where a secret is:** derived keys, keys from passwords, random secrets and a secret the
+  caller makes in place go straight into protected memory; a decrypted plaintext, an agreed
+  secret, a new ECDSA or X-Wing private key, a key read from a file and the ML-DSA key expanded for a hybrid signature, a key pair or the public
   key of a private key are in ordinary memory for the length of the operation, and that buffer
   is then wiped; an X-Wing private key that opens or upgrades an envelope, or whose public key
   is given, is copied out of protected memory and expanded into the ML-KEM decapsulation key
@@ -338,3 +338,4 @@ Outside krypto:
 | 0.2 | 2026-12-04 | The quantum adversary (T7, section 4.8) |
 | 0.3 | 2026-12-05 | The hybrid signature: what it promises, the path for signatures (section 4.8) and what is where in memory; Ed25519 and ECDSA P-256 on the way out |
 | 0.4 | 2026-12-06 | Where an X-Wing private key is while its public key is given |
+| 0.5 | 2026-12-06 | A secret the caller makes in place among what goes straight into protected memory |

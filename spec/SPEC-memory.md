@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.4 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -41,6 +41,14 @@ The types are built so that the ordinary ways a value leaks are not available:
 An ability that does not exist cannot be used by mistake. A secret can be handed between
 threads and read from several at once; it never changes after it is made.
 
+**A secret can be made in place.** A caller that puts a secret together itself, by joining two,
+cutting a part out of one or building a text around one, gets a buffer of the size it asks for,
+already in protected memory, and writes into it there, so the secret does not lie in an
+ordinary buffer on the way. The size has the upper bound every amount of data has, or one the
+caller states for that call. What was written is wiped if the caller's work fails. What is not
+written stays zero, so a buffer filled in part is a secret with zeros in the rest. What the
+caller's own code leaves on its stack, or copies elsewhere, krypto does not reach.
+
 ## 3. Protected memory
 
 Each secret that is not empty has whole memory pages of its own, shared with nothing else.
@@ -77,17 +85,17 @@ can use it up, so how much the caller accepts from outside is the caller's to bo
 
 ## 5. Where a secret is
 
-Working keys, keys derived from passwords and random secrets are written straight into
-protected memory. An opened plaintext, an agreed secret, a newly generated ECDSA or X-Wing
-private key and a master key read from a file exist first in ordinary memory for the length of
-the operation, are copied into protected memory, and the ordinary buffer is wiped. For the
-hybrid signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key
-pair, to give the public key of a private key and to sign; it is there for the length of the
-operation and is then wiped (SPEC-primitives). When an HPKE envelope is opened or upgraded with
-an X-Wing private key, or the public key of one is given, the key is copied out of protected
-memory, and the implementation of X-Wing expands it into the ML-KEM decapsulation key and an
-X25519 secret in ordinary memory; its objects are wiped when they are dropped, and the stack is
-overwritten afterwards (section 6).
+Working keys, keys derived from passwords, random secrets and a secret the caller makes in
+place are written straight into protected memory. An opened plaintext, an agreed secret, a
+newly generated ECDSA or X-Wing private key and a master key read from a file exist first in
+ordinary memory for the length of the operation, are copied into protected memory, and the
+ordinary buffer is wiped. For the hybrid signature, the ML-DSA key is expanded from its seed in
+ordinary memory, to make a key pair, to give the public key of a private key and to sign; it is
+there for the length of the operation and is then wiped (SPEC-primitives). When an HPKE
+envelope is opened or upgraded with an X-Wing private key, or the public key of one is given,
+the key is copied out of protected memory, and the implementation of X-Wing expands it into the
+ML-KEM decapsulation key and an X25519 secret in ordinary memory; its objects are wiped when
+they are dropped, and the stack is overwritten afterwards (section 6).
 
 While a secret is used, the implementation of the primitive keeps working copies of it: on
 the stack, in its own objects, and, for the password function, in a large block of ordinary
@@ -181,7 +189,7 @@ x86_64.
 | Class | Meaning |
 |---|---|
 | `Hardening` | a protection could not be put in place: memory that cannot be obtained or locked, random bytes that cannot be had, a hardening step that failed. Never a statement about data |
-| `Format` | a secret made from more than the largest amount krypto takes, or a random secret over the limit of its call (SPEC-answers) |
+| `Format` | a secret made from more than the largest amount krypto takes; a secret made in place that is larger than that, or than the limit the caller gave the call; a random secret over the limit of its call (SPEC-answers) |
 | `Io` | the directory for leaving the file system cannot be found, read or opened |
 
 ## 10. References
@@ -205,3 +213,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | Where the hybrid signature's expanded ML-DSA key is; the stack overwrite after HPKE and after the hybrid signature; wiping in the X-Wing and ML-DSA implementations |
 | 0.3 | 2026-12-06 | Giving the public key of an HPKE private key: where the key is meanwhile, and the stack overwrite after it |
+| 0.4 | 2026-12-06 | A secret made in place by the caller |

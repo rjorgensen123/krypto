@@ -46,13 +46,49 @@ impl SecretBuf {
         out
     }
 
-    /// A buffer of `len` bytes in locked memory, filled in place by `fill`
-    /// (0.7.2). The bytes never exist outside locked memory, and if `fill`
-    /// fails or panics, `Drop` wipes what it wrote.
-    pub(crate) fn fill_with(
+    /// A buffer of `len` bytes in locked memory, all zeros, that `fill`
+    /// writes into in place (public from 0.10.0). For a secret the caller
+    /// puts together itself: two joined with a nested `expose`, a part cut
+    /// out of one, a text built around one. `fill` writes straight into
+    /// locked memory, so the secret does not lie in an ordinary buffer on the
+    /// way.
+    ///
+    /// `len` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
+    /// refused before any memory is locked and before `fill` runs. For a
+    /// limit of your own, use [`SecretBuf::fill_with_limit`]. Memory that
+    /// cannot be had or locked is `Error::Hardening`. `fill` is called once
+    /// when the bound is passed and the memory is had, also for `len` 0; on
+    /// either refusal it is not called. An error from `fill` is returned as
+    /// it is, and if `fill` returns one or panics, `Drop` wipes what it
+    /// wrote.
+    ///
+    /// What `fill` does not write stays zero, so a buffer filled in part is a
+    /// secret with zeros in the rest. `fill` is the caller's code: what it
+    /// leaves on its stack, or copies elsewhere, krypto does not reach.
+    pub fn fill_with(
         len: usize,
         fill: impl FnOnce(&mut [u8]) -> Result<(), Error>,
     ) -> Result<Self, Error> {
+        Self::fill_with_limit(len, crate::util::MAX_DATA_BYTES, fill)
+    }
+
+    /// [`SecretBuf::fill_with`] with the caller's own limit for this call
+    /// (public from 0.10.0).
+    ///
+    /// `len` above `limit` is `Error::Format`, refused before any memory is
+    /// locked and before `fill` runs. The rest is as for `fill_with`.
+    pub fn fill_with_limit(
+        len: usize,
+        limit: usize,
+        fill: impl FnOnce(&mut [u8]) -> Result<(), Error>,
+    ) -> Result<Self, Error> {
+        if len > limit {
+            return Err(Error::Format(format!(
+                "a secret of {len} bytes asked for; the cap for this call is {limit}"
+            )));
+        }
+        // The `SecretBuf` exists before `fill` runs, so an error or a panic
+        // in `fill` drops a type whose `Drop` wipes what was written.
         let mut s = SecretBuf {
             pages: ffi::LockedPages::new(len)?,
         };

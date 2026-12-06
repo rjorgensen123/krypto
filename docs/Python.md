@@ -69,6 +69,32 @@ process: [Secrets in memory](Usage.md#secrets-in-memory). *(0.9.0)* `from_vec` a
 take at most `krypto.MAX_DATA_BYTES` (64 MiB); more raises `FormatError`, and a `bytearray` is
 zeroed then too.
 
+*(0.10.0)* A secret you put together yourself, here two joined into one:
+
+```python
+first = krypto.SecretBuf.from_vec(bytearray(b"user:"))
+second = krypto.SecretBuf.from_vec(bytearray(b"hunter2"))
+
+def join(buffer):                       # a bytearray of len(first) + len(second) zero bytes
+    buffer[:len(first)] = first.expose(bytes)
+    buffer[len(first):] = second.expose(bytes)
+
+joined = krypto.SecretBuf.fill_with(len(first) + len(second), join)
+```
+
+`fill_with` and `fill_with_limit` have the same names as in Rust, not the same protection. The
+buffer the function writes into is a `bytearray` in Python's ordinary memory; what it holds when
+the function returns is copied into locked memory, and the `bytearray` is then overwritten with
+zeros, also when the function raises or changed its length. So in Python they protect no more
+than `from_vec` with a `bytearray` does, and the copies `expose` hands the function are Python's,
+as always. The overwrite covers the `bytearray` as it is when the function is done. If the
+function changed its size, the interpreter may have moved or cut its storage, and what it left
+behind there krypto cannot reach: one more reason the protection in Python is not that of the
+library. More than `MAX_DATA_BYTES`, or than the limit given to `fill_with_limit`, raises
+`FormatError` before the function is called; an exception from the function comes through as it
+is; a `bytearray` whose length the function changed raises `FormatError`. If the function raises
+and has also changed the length, you get the exception it raised.
+
 ---
 
 ## The master key

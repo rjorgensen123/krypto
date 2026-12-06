@@ -11,8 +11,9 @@ use crate::error::Error;
 /// The most data one input may hold, in bytes: 64 MiB (0.9.0). It bounds the
 /// plaintext of `seal`, a blob (plus its header and tag), the data of
 /// `hmac_sha256`, a message to sign or verify, the bytes `hex` and `base64`
-/// encode or decode to, and the content of `SecretBuf::from_vec` and
-/// `SecretString::from_string`. More is `Error::Format`.
+/// encode or decode to, the content of `SecretBuf::from_vec` and
+/// `SecretString::from_string`, and the size of `SecretBuf::fill_with`
+/// (0.10.0). More is `Error::Format`.
 pub const MAX_DATA_BYTES: usize = 64 * 1024 * 1024;
 
 /// Refuses `len` above [`MAX_DATA_BYTES`] with `Error::Format` (0.9.0). `what`

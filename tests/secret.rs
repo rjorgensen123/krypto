@@ -57,6 +57,76 @@ fn content_over_max_data_bytes_gives_format() {
     ));
 }
 
+/// (0.10.0) What `fill` writes is the secret, and what it does not write is zero.
+#[test]
+fn fill_with_keeps_what_fill_writes_and_zeros_the_rest() {
+    let s = SecretBuf::fill_with(6, |out| {
+        out[..4].copy_from_slice(b"abcd");
+        Ok(())
+    })
+    .unwrap();
+    s.expose(|b| assert_eq!(b, b"abcd\0\0"));
+}
+
+/// (0.10.0) Two secrets joined in place, the use `fill_with` is made for.
+#[test]
+fn two_secrets_joined_in_place_give_their_concatenation() {
+    let user = SecretBuf::from_vec(b"user:".to_vec()).unwrap();
+    let password = SecretBuf::from_vec(b"hunter2".to_vec()).unwrap();
+    let joined = SecretBuf::fill_with(user.len() + password.len(), |out| {
+        user.expose(|u| {
+            password.expose(|p| {
+                out[..u.len()].copy_from_slice(u);
+                out[u.len()..].copy_from_slice(p);
+            })
+        });
+        Ok(())
+    })
+    .unwrap();
+    joined.expose(|j| assert_eq!(j, b"user:hunter2"));
+}
+
+/// (0.10.0) An error from `fill` is the answer, as it is, and no secret is made.
+#[test]
+fn an_error_from_fill_comes_back_as_it_is() {
+    let made = SecretBuf::fill_with(8, |out| {
+        out.copy_from_slice(b"partial!");
+        Err(krypto::Error::Format("the caller's own error".into()))
+    });
+    assert!(matches!(made, Err(krypto::Error::Format(m)) if m == "the caller's own error"));
+}
+
+/// (0.10.0) A size over the limit is `Format`, refused before `fill` runs; a
+/// size at the limit is made. `fill_with`'s limit is `MAX_DATA_BYTES`.
+#[test]
+fn fill_with_over_its_limit_gives_format_and_does_not_call_fill() {
+    let must_not_run = |_: &mut [u8]| -> Result<(), krypto::Error> { panic!("fill ran") };
+    assert!(matches!(
+        SecretBuf::fill_with(krypto::MAX_DATA_BYTES + 1, must_not_run),
+        Err(krypto::Error::Format(_))
+    ));
+    assert!(matches!(
+        SecretBuf::fill_with_limit(5, 4, must_not_run),
+        Err(krypto::Error::Format(_))
+    ));
+    let at_limit = SecretBuf::fill_with_limit(4, 4, |_| Ok(())).unwrap();
+    assert_eq!(at_limit.len(), 4);
+}
+
+/// (0.10.0) Zero bytes give an empty secret, and `fill` is still called once.
+#[test]
+fn fill_with_zero_bytes_calls_fill_once() {
+    let mut calls = 0;
+    let s = SecretBuf::fill_with(0, |out| {
+        calls += 1;
+        assert!(out.is_empty());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(calls, 1);
+    assert!(s.is_empty());
+}
+
 #[test]
 fn secretstring_roundtrip_and_redacted() {
     // Non-ASCII on purpose: len() counts bytes, not characters.

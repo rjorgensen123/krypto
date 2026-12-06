@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -139,8 +139,8 @@ lists every name; asking whether an invalid name is present gives "no".
 
 **The inputs without a limit** of their own are these: the plain hash and the constant-time
 comparison, which cannot fail and reserve no memory; paths, which the operating system bounds;
-random bytes where the caller states its own limit; and the total a store holds, which the
-file limit bounds.
+random bytes and a secret made in place, where the caller states its own limit; and the total
+a store holds, which the file limit bounds.
 
 **Validation.** Beyond size, input is checked for type, range and character set before it is
 used, whatever its source, a file krypto wrote itself included. A format version or algorithm
@@ -164,3 +164,4 @@ Outside krypto: none.
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |
+| 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |

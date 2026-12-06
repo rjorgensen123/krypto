@@ -24,6 +24,13 @@ key does not say which, and naming another gives a valid key that is not the one
 `README.md`, `docs/Home.md` and `docs/API.md` now say that an old key may vouch for a new hybrid key
 during the move, and that an HPKE recipient stores the private key alone.
 
+### Added — a secret can be made in place: `SecretBuf::fill_with` *(2026-12-06)*
+
+`SecretBuf::fill_with` gives a buffer of a known size in locked memory for the caller to write into,
+so a secret that is joined or cut does not pass through an ordinary buffer; `fill_with_limit` takes
+the caller's own limit. Python has the same two names, built on a `bytearray`, and there they protect
+no more than `from_vec` with a `bytearray` does.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

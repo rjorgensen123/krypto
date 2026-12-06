@@ -22,9 +22,9 @@ whoever *changes* the surface:
   fail-closed; unknown values are rejected, not ignored), and output never carries secrets or
   unexpected structure. *(0.9.0)* Every input has an upper bound, stated in this document, with
   these exceptions: `sha256` and `ct_eq`, which cannot fail and reserve no memory; paths, which
-  the operating system bounds (a path it refuses gives `Io`); and `random_bytes_with_limit` and
-  `SecretBuf::random_with_limit`, whose limit is the caller's own. An uncovered case → update
-  this document.
+  the operating system bounds (a path it refuses gives `Io`); and `random_bytes_with_limit`,
+  `SecretBuf::random_with_limit` and *(0.10.0)* `SecretBuf::fill_with_limit`, whose limit is the
+  caller's own. An uncovered case → update this document.
 - **The feedback contract.** What the crate answers — success, errors and status — lives HERE: the
   library through `Result` and [`Error`](#error--error) (the crate never logs — logging belongs to
   the consumer), *(0.8.0)* Python through the same values and one exception per `Error` variant. No
@@ -78,8 +78,9 @@ functions. *(0.9.0)*
 `MAX_DATA_BYTES` (64 MiB) for every amount of data: the plaintext of `seal` and *(0.10.0)* of
 `hpke::hpke_seal` and `hpke::hpke_seal_with`, a blob (`MAX_DATA_BYTES` + 86 bytes, its header and
 longest tag), the data of `hmac_sha256`, a message to
-sign or verify, the bytes `hex` and `base64` encode or decode to, and the content of
-`SecretBuf::from_vec` and `SecretString::from_string`. *(0.9.0)* `password::MAX_PASSWORD_BYTES`
+sign or verify, the bytes `hex` and `base64` encode or decode to, the content of
+`SecretBuf::from_vec` and `SecretString::from_string`, and *(0.10.0)* the size of
+`SecretBuf::fill_with`. *(0.9.0)* `password::MAX_PASSWORD_BYTES`
 (1 KiB) and `password::MAX_PHC_BYTES` (512 bytes), and `sign::MAX_ECDSA_P256_PUBLIC_BYTES` (65),
 `sign::MAX_ECDSA_P256_SIG_BYTES` (72) and `sign::MAX_ECDSA_P256_PKCS8_BYTES` (512), and *(0.10.0)*
 `hpke::MAX_HPKE_ENVELOPE_BYTES` (`MAX_DATA_BYTES` + 1147 bytes: the 11-byte header, X-Wing's
@@ -97,7 +98,8 @@ password over 1024 bytes is not hashed, verified or used to derive a key.
 
 The foundation. Anything secret crosses a boundary as one of these. It comes in as a `Vec<u8>` or
 `String` only through `from_vec` and `from_string`, which zeroize the source, and otherwise never
-as `String`, `&str` or `Vec<u8>`.
+as `String`, `&str` or `Vec<u8>`. *(0.10.0)* `SecretBuf::fill_with` and `fill_with_limit` make one
+in place: the caller's code writes it straight into locked memory.
 
 ### `SecretBuf`
 
@@ -116,8 +118,9 @@ can be alive at once. When it is reached, locking fails, and so does constructio
 a process with `CAP_IPC_LOCK` is not limited by it. Outside Linux the pages are locked, fenced and
 wiped, but not excluded from core dumps, and no error says so.
 
-Derived keys, the key of `password::derive_key` and the bytes of `SecretBuf::random` are written
-straight into locked memory. Four secrets are made in an ordinary buffer first, copied into locked
+Derived keys, the key of `password::derive_key`, the bytes of `SecretBuf::random` and *(0.10.0)*
+what `fill` writes in `SecretBuf::fill_with` and `fill_with_limit` are written straight into
+locked memory. Four secrets are made in an ordinary buffer first, copied into locked
 memory, and the buffer is wiped: the plaintext of `open` (and of `SecretStore::get`), the shared
 secret of `x25519_shared`, the private key of `ecdsa_p256_keypair`, and the key
 `MasterKey::from_secret_file` reads. *(0.10.0)* The same holds for the plaintext an HPKE
@@ -137,6 +140,8 @@ impl SecretBuf {
     pub fn from_vec(v: Vec<u8>) -> Result<Self, Error>;   // copies in, zeroizes the source; at most MAX_DATA_BYTES (0.9.0)
     pub fn random(len: usize) -> Result<Self, Error>;     // from the OS CSPRNG, at most MAX_RANDOM_BYTES (0.7.3)
     pub fn random_with_limit(len: usize, limit: usize) -> Result<Self, Error>; // your own cap (0.7.3)
+    pub fn fill_with(len: usize, fill: impl FnOnce(&mut [u8]) -> Result<(), Error>) -> Result<Self, Error>; // written in place, at most MAX_DATA_BYTES (0.10.0)
+    pub fn fill_with_limit(len: usize, limit: usize, fill: impl FnOnce(&mut [u8]) -> Result<(), Error>) -> Result<Self, Error>; // your own cap (0.10.0)
     pub fn len(&self) -> usize;
     pub fn is_empty(&self) -> bool;
     pub fn expose<R>(&self, f: impl FnOnce(&[u8]) -> R) -> R;
@@ -148,6 +153,19 @@ impl SecretBuf {
 *(0.9.0)* `from_vec` takes at most `MAX_DATA_BYTES` (64 MiB); more is `Format`, refused before any
 memory is locked, and the source is zeroized on that path too. `from_string` has the same limit,
 counted in bytes.
+
+*(0.10.0)* **A secret made in place.** `fill_with` gives a buffer of `len` bytes in locked memory,
+all zeros, and calls `fill` with it; what `fill` writes there is the secret. It is for a secret
+the caller puts together itself, such as two joined with a nested `expose`, a part cut out of one,
+or a text built around one, without the secret lying in an ordinary buffer on the way. `len` is at
+most `MAX_DATA_BYTES` (64 MiB) for `fill_with`, and at most `limit` for `fill_with_limit`, whose
+limit is the caller's own for that call; more is `Format`, refused before any memory is locked and
+before `fill` runs. Memory that cannot be had or locked is `Hardening`, also refused before `fill`
+runs. `fill` is called once when the bound is passed and the memory is had, also for `len` 0; on
+either refusal it is not called. An error `fill` returns is the answer, as it is, and no secret is
+made; if `fill` returns an error or panics, what it wrote is wiped. What `fill` does not write
+stays zero, so a buffer filled in part is a secret with zeros in the rest. `fill` is the caller's
+code: what it leaves on its stack, or copies elsewhere, krypto does not reach.
 
 ### `SecretString`
 
@@ -1294,6 +1312,7 @@ How the Rust forms read in Python:
 | `Alg::Aegis256`, `Preset::High`, `hpke::Kem::XWing`, `hpke::Aead::Aes256Gcm`, … | `Alg.Aegis256`, `password.Preset.High`, `hpke.Kem.XWing`, `hpke.Aead.Aes256Gcm`, …; all four compare with `==`, though Rust's `Preset` has no `PartialEq`. They also compare equal to their position as an `int` (0, 1, 2 — not the blob's `alg_id` or the HPKE id), and they are not hashable |
 | A value taken by value: `MasterKey::from_bytes(SecretBuf)`, `SecretStore::rotate(self, …)`, `SecretStore::upgrade(self)` | The object is consumed, also when the operation itself fails, and also when `upgrade` on a v2 store writes nothing; using it afterwards is a `ValueError`. An argument of the wrong type is rejected with `TypeError` before anything is consumed |
 | `expose(\|b\| …)`, `expose_str(\|s\| …)` | `expose(f)`, `expose_str(f)`: `f` is called with a copy, and what it returns is returned |
+| *(0.10.0)* `SecretBuf::fill_with(len, \|out\| …)`, `SecretBuf::fill_with_limit(len, limit, \|out\| …)` | `SecretBuf.fill_with(len, fill)`, `SecretBuf.fill_with_limit(len, limit, fill)`: over the limit is `FormatError` and locked memory that cannot be had is `HardeningError`, and on either `fill` is not called; when the bound is passed and the memory is had, `fill` is called once with a `bytearray` of `len` zero bytes, also for `len` 0, and what it returns is ignored; an exception from `fill` comes through as it is, also when `fill` changed the length too, and no secret is made; a `bytearray` whose length `fill` changed is `FormatError` |
 | `SecretStore<'a>` borrows the `MasterKey` | `SecretStore` keeps the `MasterKey` object alive |
 | `Debug` (redacted, where the type has it) | `repr()` on every class, and so printing, never the contents: `SecretBuf([REDACTED], len=N)` (`SecretBuf(<consumed>)` once consumed), `SecretString([REDACTED], len=N)`, `MasterKey([REDACTED])`, `DerivedKey([REDACTED])`, `SecretStore` |
 
@@ -1302,7 +1321,7 @@ How the Rust forms read in Python:
 | | Rust | Python |
 |---|---|---|
 | `SecretBuf`, `SecretString`, `MasterKey`, `DerivedKey`, and in a `SecretStore` the keys and the plaintext it returns | In locked memory, kept out of core dumps on Linux, guard pages, wiped on drop; a store's names and sealed blobs are in ordinary memory | The same: the objects hold Rust memory |
-| What goes in | Moved in, or zeroized by `from_vec` | Copied in. The `bytes` or `str` passed stays as Python keeps it, neither locked nor wiped; a `bytearray` given to `SecretBuf.from_vec` is zeroed, also when the call fails |
+| What goes in | Moved in, or zeroized by `from_vec`; *(0.10.0)* or written by `fill_with` and `fill_with_limit` straight into locked memory | Copied in. The `bytes` or `str` passed stays as Python keeps it, neither locked nor wiped; a `bytearray` given to `SecretBuf.from_vec` is zeroed, also when the call fails. *(0.10.0)* `SecretBuf.fill_with` and `fill_with_limit` have the same names as in Rust, not the same protection: the buffer `fill` writes into is a `bytearray` in ordinary memory; what it holds when `fill` returns is copied into locked memory, and the `bytearray` is then overwritten with zeros, also when `fill` raises or changed its length. So in Python they protect no more than `SecretBuf.from_vec` with a `bytearray` does. The overwrite covers the `bytearray` as it is when `fill` is done. If `fill` changed its size, the interpreter may have moved or cut its storage, and what it left behind there krypto cannot reach: one more reason the protection in Python is not that of the library |
 | What comes out | Seen inside the closure, in locked memory | `expose` and `expose_str` hand `f` a Python copy, neither locked nor wiped. `open` and `get` return a `SecretBuf`, so plaintext stays locked until exposed |
 | Locked memory | Counted against `RLIMIT_MEMLOCK` of the process | The same, in the Python process |
 | `fork` | The child's copies of locked pages are not locked | The same |

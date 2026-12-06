@@ -95,6 +95,79 @@ def test_random_is_capped_per_call():
         k.random_bytes_with_limit(2**64 - 1, 2**64 - 1)
 
 
+def test_fill_with_keeps_what_fill_writes_and_zeroes_the_bytearray():
+    """`fill_with` (0.10.0): what `fill` writes is the secret, the rest is zero,
+    what `fill` returns is ignored, and its bytearray is zeroed afterwards."""
+    given = []
+
+    def fill(buffer):
+        given.append(buffer)
+        buffer[:3] = b"abc"
+        return "ignored"
+
+    assert plain(k.SecretBuf.fill_with(5, fill)) == b"abc\0\0"
+    assert given == [bytearray(5)]
+
+
+def test_an_exception_from_fill_comes_through_and_the_bytearray_is_zeroed():
+    given = []
+    raised = KeyError("the caller's own")
+
+    def fill(buffer):
+        given.append(buffer)
+        buffer[:] = b"secret"
+        raise raised
+
+    with pytest.raises(KeyError) as e:
+        k.SecretBuf.fill_with(6, fill)
+    assert e.value is raised
+    assert given == [bytearray(6)]
+
+
+def test_the_bytearray_is_zeroed_when_fill_unwinds_through_a_rust_panic():
+    """A `PanicException` from `fill` makes pyo3 resume a Rust panic inside the
+    call of `fill`; the bytearray is zeroed on that path too (0.10.0)."""
+    # pyo3 makes its PanicException class when it first takes an error from Python.
+    with pytest.raises(ZeroDivisionError):
+        k.SecretBuf.fill_with(1, lambda buffer: 1 / 0)
+    # One class per pyo3 module loaded, such as `cryptography`'s; krypto_py's is among them.
+    panics = [c for c in BaseException.__subclasses__() if c.__name__ == "PanicException"]
+    assert panics
+    for panic in panics:
+        given = []
+
+        def fill(buffer):
+            given.append(buffer)
+            buffer[:] = b"secret"
+            raise panic("from fill")
+
+        with pytest.raises(panic):
+            k.SecretBuf.fill_with(6, fill)
+        assert given == [bytearray(6)]
+
+
+def test_fill_with_refuses_a_bytearray_whose_length_changed():
+    given = []
+
+    def fill(buffer):
+        given.append(buffer)
+        buffer.extend(b"more")
+
+    with pytest.raises(k.FormatError):
+        k.SecretBuf.fill_with(4, fill)
+    assert given == [bytearray(8)]
+
+
+def test_fill_with_is_capped_before_fill_is_called():
+    calls = []
+    with pytest.raises(k.FormatError):
+        k.SecretBuf.fill_with(k.MAX_DATA_BYTES + 1, calls.append)
+    with pytest.raises(k.FormatError):
+        k.SecretBuf.fill_with_limit(5, 4, calls.append)
+    assert calls == []
+    assert len(k.SecretBuf.fill_with_limit(4, 4, calls.append)) == 4 and len(calls) == 1
+
+
 # --------------------------------------------------------------------------- #
 # Keys, AEAD
 # --------------------------------------------------------------------------- #

@@ -146,6 +146,87 @@ impl SecretBuf {
     }
 }
 
+/// Overwrites what a `bytearray` holds with zeros: the one `from_vec` is
+/// given, and the one `fill_with` hands to `fill`.
+fn zero_bytearray(ba: &Bound<'_, PyByteArray>) {
+    #[allow(unsafe_code)] // zeroing needs the buffer mutably (0.8.2)
+    // SAFETY: the GIL is held and nothing else borrows the buffer
+    // during this call.
+    unsafe { ba.as_bytes_mut() }.fill(0);
+}
+
+/// Zeroes the `bytearray` it holds when it is dropped, so the overwrite also
+/// runs when the call of `fill` unwinds through a Rust panic (0.10.0).
+struct ZeroOnDrop<'a, 'py>(&'a Bound<'py, PyByteArray>);
+
+impl Drop for ZeroOnDrop<'_, '_> {
+    fn drop(&mut self) {
+        zero_bytearray(self.0);
+    }
+}
+
+/// The `fill` that `SecretBuf.fill_with` and `fill_with_limit` hand to
+/// krypto (0.10.0): Python's `fill` is called once with a `bytearray` of
+/// `out.len()` zeros, and what that holds when `fill` returns is copied into
+/// `out`, in locked memory. The `bytearray` is zeroed on every path, also
+/// when the call of `fill` unwinds. An exception is kept in `raised`; the
+/// error returned for it only ends krypto's call, which wipes `out`.
+fn fill_from_python(
+    py: Python<'_>,
+    fill: &Bound<'_, PyAny>,
+    out: &mut [u8],
+    raised: &mut Option<PyErr>,
+) -> Result<(), krypto::Error> {
+    let len = out.len();
+    let ends_the_call = || krypto::Error::Format("fill raised an exception".into());
+    let changed_to = |now: usize| {
+        krypto::Error::Format(format!(
+            "fill changed its bytearray to {now} bytes; it must stay {len}"
+        ))
+    };
+    let buffer = match PyByteArray::new_with(py, len, |_| Ok(())) {
+        Ok(buffer) => buffer,
+        Err(e) => {
+            *raised = Some(e);
+            return Err(ends_the_call());
+        }
+    };
+    let _zero_on_drop = ZeroOnDrop(&buffer);
+    // Bound after the guard, so what `fill` returned is released before the
+    // `bytearray` is zeroed.
+    let called = fill.call1((&buffer,));
+    match called {
+        Err(e) => {
+            *raised = Some(e);
+            Err(ends_the_call())
+        }
+        // The length is compared before anything is copied, so the copy is
+        // never larger than `out`.
+        Ok(_) if buffer.len() != len => Err(changed_to(buffer.len())),
+        Ok(_) => {
+            let contents = Zeroizing::new(buffer.to_vec());
+            if contents.len() == len {
+                out.copy_from_slice(&contents);
+                Ok(())
+            } else {
+                Err(changed_to(contents.len()))
+            }
+        }
+    }
+}
+
+/// The answer of `SecretBuf.fill_with` and `fill_with_limit` (0.10.0): the
+/// exception `fill` raised, if it raised one, or else krypto's answer.
+fn made_from_python(
+    made: Result<krypto::SecretBuf, krypto::Error>,
+    raised: Option<PyErr>,
+) -> PyResult<SecretBuf> {
+    match raised {
+        Some(e) => Err(e),
+        None => made.map(SecretBuf::wrap).map_err(err),
+    }
+}
+
 #[pymethods]
 impl SecretBuf {
     /// Copies `v` into locked memory. A `bytearray` is zeroed afterwards, as
@@ -156,10 +237,7 @@ impl SecretBuf {
     fn from_vec(v: &Bound<'_, PyAny>) -> PyResult<Self> {
         let data = if let Ok(ba) = v.cast::<PyByteArray>() {
             let data = ba.to_vec();
-            #[allow(unsafe_code)] // zeroing needs the buffer mutably (0.8.2)
-            // SAFETY: the GIL is held and nothing else borrows the buffer
-            // during this call.
-            unsafe { ba.as_bytes_mut() }.fill(0);
+            zero_bytearray(ba);
             data
         } else if let Ok(b) = v.cast::<PyBytes>() {
             b.as_bytes().to_vec()
@@ -183,6 +261,39 @@ impl SecretBuf {
         krypto::SecretBuf::random_with_limit(len, limit)
             .map(Self::wrap)
             .map_err(err)
+    }
+
+    /// When the bound is passed and the memory is had, calls `fill` once with
+    /// a `bytearray` of `len` zero bytes, also for `len` 0, copies what it
+    /// holds when `fill` returns into locked memory, and zeroes the
+    /// `bytearray`, also when `fill` raises (0.10.0). The `bytearray` is
+    /// ordinary Python memory, so this protects no more than `from_vec` with a
+    /// `bytearray`. More than `MAX_DATA_BYTES` is `FormatError` and locked
+    /// memory that cannot be had is `HardeningError`; on either, `fill` is not
+    /// called. A `bytearray` whose length `fill` changed is `FormatError`; an
+    /// exception from `fill` comes through as it is; what `fill` returns is
+    /// ignored.
+    #[staticmethod]
+    fn fill_with(py: Python<'_>, len: usize, fill: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let mut raised = None;
+        let made =
+            krypto::SecretBuf::fill_with(len, |out| fill_from_python(py, fill, out, &mut raised));
+        made_from_python(made, raised)
+    }
+
+    /// `fill_with` with the caller's own limit for this call (0.10.0).
+    #[staticmethod]
+    fn fill_with_limit(
+        py: Python<'_>,
+        len: usize,
+        limit: usize,
+        fill: &Bound<'_, PyAny>,
+    ) -> PyResult<Self> {
+        let mut raised = None;
+        let made = krypto::SecretBuf::fill_with_limit(len, limit, |out| {
+            fill_from_python(py, fill, out, &mut raised)
+        });
+        made_from_python(made, raised)
     }
 
     fn len(&self) -> PyResult<usize> {
