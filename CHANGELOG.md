@@ -63,6 +63,13 @@ a key, and the agreed secret and a new ECDSA key are written straight into locke
 Every file in `spec/` now says at its top that it is a draft and which version of krypto it
 describes. Their wording is still being gone through; what they specify is unchanged.
 
+### Changed — krypto-py: the store's file operations let other threads run *(2026-12-06)*
+
+`SecretStore.open` and its two variants, `put`, `delete`, `rotate`, `upgrade` and
+`key_id_from_file` held the GIL while they read and wrote the store file, so every other Python
+thread stood still meanwhile. They now release it. A thread that calls a store another thread
+is using waits for its turn.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

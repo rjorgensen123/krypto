@@ -459,6 +459,89 @@ def test_close_inherited_fds_refuses_while_a_store_is_open(tmp_path):
     subprocess.run([sys.executable, "-I", "-c", code, str(tmp_path / "s.store")], check=True)
 
 
+def test_threads_share_one_store_while_its_writes_let_others_run(tmp_path):
+    """Several threads use one store at once while its file operations let
+    other threads run (0.10.0): writers put secrets that another thread
+    exposes meanwhile, a reader calls get and list, one thread deletes, and a
+    rotate at the end runs while the reader still calls the store. Every call
+    finishes, nothing is lost that was not deleted, and the only exception is
+    the ValueError from the store the rotate consumed, which the reader meets
+    only once the rotate has written the file. In a child with a time limit:
+    threads that wait for each other fail the test instead of hanging it."""
+    code = ("import sys, threading, krypto_py as k\n"
+            "def key(seed):\n"
+            "    return k.MasterKey.from_bytes(k.SecretBuf.from_vec(bytes(range(seed, seed + 32))))\n"
+            "store = k.SecretStore.open(sys.argv[1], key(0))\n"
+            "WRITERS, PUTS, DOOMED = 3, 20, 10\n"
+            "secrets = [k.SecretBuf.from_vec(bytes([w]) * 32) for w in range(WRITERS)]\n"
+            "for i in range(DOOMED):\n"
+            "    store.put(f'doomed/{i}', k.SecretBuf.from_vec(b'gone'))\n"
+            "errors, seen, rotating, stop = [], [], threading.Event(), threading.Event()\n"
+            "start = threading.Barrier(WRITERS + 3)\n"
+            "def writer(w):\n"
+            "    start.wait(10)\n"
+            "    for j in range(PUTS):\n"
+            "        store.put(f'w{w}/{j}', secrets[w])\n"
+            "def deleter():\n"
+            "    start.wait(10)\n"
+            "    for i in range(DOOMED):\n"
+            "        store.delete(f'doomed/{i}')\n"
+            "def exposer():\n"
+            "    start.wait(10)\n"
+            "    while not stop.is_set():\n"
+            "        for w, secret in enumerate(secrets):\n"
+            "            assert secret.expose(bytes) == bytes([w]) * 32\n"
+            "def reader():\n"
+            "    start.wait(10)\n"
+            "    while True:\n"
+            "        try:\n"
+            "            names = store.list('w')\n"
+            "            if names:\n"
+            "                store.get(names[-1]).expose(bytes)\n"
+            "        except ValueError as e:\n"
+            "            assert rotating.is_set(), 'the store was consumed before the rotate'\n"
+            "            assert 'consumed by rotate or upgrade' in str(e), e\n"
+            "            seen.append(k.SecretStore.key_id_from_file(sys.argv[1]))\n"
+            "            return\n"
+            "def run(f, *args):\n"
+            "    try:\n"
+            "        f(*args)\n"
+            "    except BaseException as e:\n"
+            "        errors.append(f'{f.__name__}: {e!r}')\n"
+            "changers = [threading.Thread(target=run, args=(writer, w)) for w in range(WRITERS)]\n"
+            "changers.append(threading.Thread(target=run, args=(deleter,)))\n"
+            "callers = [threading.Thread(target=run, args=(f,)) for f in (exposer, reader)]\n"
+            "for t in changers + callers:\n"
+            "    t.start()\n"
+            "for t in changers:\n"
+            "    t.join()\n"
+            "# The reader still calls the store while the rotate runs.\n"
+            "rotating.set()\n"
+            "try:\n"
+            "    new = store.rotate(key(32))\n"
+            "finally:\n"
+            "    stop.set()  # also when the rotate fails, so its own error is what the child reports\n"
+            "for t in callers:\n"
+            "    t.join()\n"
+            "assert not errors, errors\n"
+            "# The reader found the store consumed only once the rotate had written the file.\n"
+            "assert seen == [new.key_id()], 'the reader found the store consumed while the rotate ran'\n"
+            "written = sorted(f'w{w}/{j}' for w in range(WRITERS) for j in range(PUTS))\n"
+            "assert sorted(new.list('')) == written, new.list('')\n"
+            "for w in range(WRITERS):\n"
+            "    for j in range(PUTS):\n"
+            "        assert new.get(f'w{w}/{j}').expose(bytes) == bytes([w]) * 32\n"
+            "try:\n"
+            "    store.get('w0/0')\n"
+            "    sys.exit('the rotate did not consume the old handle')\n"
+            "except ValueError as e:\n"
+            "    assert 'consumed by rotate or upgrade' in str(e), e\n")
+    try:
+        subprocess.run([sys.executable, "-I", "-c", code, str(tmp_path / "s.store")], check=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the child did not finish in 60 s: threads on one store waited for each other")
+
+
 # --------------------------------------------------------------------------- #
 # password, sign, exchange, hex, base64, utilities
 # --------------------------------------------------------------------------- #

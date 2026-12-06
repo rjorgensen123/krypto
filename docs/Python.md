@@ -206,6 +206,14 @@ share the lock, and it is held until both copies of the handle are gone. Both ca
 their copies, and the last to write overwrites what the other wrote. Open the store after the
 fork, or use it in one process only.
 
+*(0.10.0)* The calls that read or write the store's file, `open`, `open_with_version`,
+`open_with_min_counter`, `put`, `delete`, `rotate`, `upgrade` and `key_id_from_file`, release the
+GIL while krypto does the work, so other threads keep running; `get`, `contains`, `list`,
+`version`, `counter` and `key_id` work in memory and keep it. A thread that calls a handle while
+another call on it runs waits for its turn, with the GIL released while it waits, and then finds
+the store as that call left it: after `rotate` or `upgrade`, consumed. A call on the `SecretBuf`
+that `put` is storing waits for the `put` in the same way.
+
 `rotate` returns the new handle and consumes the old one:
 
 ```python

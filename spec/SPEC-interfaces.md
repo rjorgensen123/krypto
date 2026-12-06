@@ -1,6 +1,6 @@
 # SPEC-interfaces — the library, the Python binding and the command-line tool
 
-**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.4 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies the three ways into krypto: what they share, how far each reaches,
 where they differ, and why there are three.
@@ -67,7 +67,10 @@ made for a Python without the lock.
   ordinary memory meanwhile.
 
 Hashing and checking a password, and deriving a key from one, let other Python threads run
-meanwhile, so threads that run them at once each take the preset's memory.
+meanwhile, so threads that run them at once each take the preset's memory. Reading a master key
+from a file and the operations of a store that read or write its file let other threads run
+meanwhile too; a thread that calls the same store waits for its turn, and no call sees a store
+half-way through another call.
 
 ## 4. The command-line tool
 
@@ -114,3 +117,4 @@ Outside krypto: none.
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | SPEC-hpke among the formats |
 | 0.3 | 2026-12-06 | Making a secret in place from Python: the same names, not the same protection |
+| 0.4 | 2026-12-06 | The store's file operations let other Python threads run; calls on one store take turns |

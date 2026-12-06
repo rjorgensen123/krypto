@@ -20,6 +20,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use pyo3::exceptions::{PyDeprecationWarning, PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::sync::MutexExt;
 use pyo3::types::{PyByteArray, PyBytes, PyModule, PyString};
 use zeroize::Zeroizing;
 
@@ -106,8 +107,14 @@ fn err(e: krypto::Error) -> PyErr {
     }
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+/// Takes the `Mutex` of a binding object, and takes over one that a panic
+/// poisoned. While it waits for another thread to let go of it, it releases
+/// the GIL (0.10.0), so a thread that holds the `Mutex` with the GIL released,
+/// as a `SecretStore` call does while it reads or writes the file, can always
+/// take the GIL back. Every `Mutex` of the binding is taken here, and only
+/// with the GIL held, which `py` makes sure of.
+fn lock<'a, T>(py: Python<'_>, m: &'a Mutex<T>) -> MutexGuard<'a, T> {
+    m.lock_py_attached(py).unwrap_or_else(|e| e.into_inner())
 }
 
 fn array<const N: usize>(b: &[u8], what: &str) -> PyResult<[u8; N]> {
@@ -163,14 +170,18 @@ impl SecretBuf {
             inner: Mutex::new(Some(buf)),
         }
     }
-    fn with<R>(&self, f: impl FnOnce(&krypto::SecretBuf) -> PyResult<R>) -> PyResult<R> {
-        match lock(&self.inner).as_ref() {
+    fn with<R>(
+        &self,
+        py: Python<'_>,
+        f: impl FnOnce(&krypto::SecretBuf) -> PyResult<R>,
+    ) -> PyResult<R> {
+        match lock(py, &self.inner).as_ref() {
             Some(b) => f(b),
             None => Err(PyValueError::new_err("this SecretBuf was consumed")),
         }
     }
-    fn take(&self) -> PyResult<krypto::SecretBuf> {
-        lock(&self.inner)
+    fn take(&self, py: Python<'_>) -> PyResult<krypto::SecretBuf> {
+        lock(py, &self.inner)
             .take()
             .ok_or_else(|| PyValueError::new_err("this SecretBuf was consumed"))
     }
@@ -331,16 +342,16 @@ impl SecretBuf {
         made_from_python(made, raised)
     }
 
-    fn len(&self) -> PyResult<usize> {
-        self.with(|b| Ok(b.len()))
+    fn len(&self, py: Python<'_>) -> PyResult<usize> {
+        self.with(py, |b| Ok(b.len()))
     }
 
-    fn is_empty(&self) -> PyResult<bool> {
-        self.with(|b| Ok(b.is_empty()))
+    fn is_empty(&self, py: Python<'_>) -> PyResult<bool> {
+        self.with(py, |b| Ok(b.is_empty()))
     }
 
-    fn __len__(&self) -> PyResult<usize> {
-        self.len()
+    fn __len__(&self, py: Python<'_>) -> PyResult<usize> {
+        self.len(py)
     }
 
     /// Calls `f` with the bytes and returns what `f` returns. `f` gets a
@@ -348,12 +359,12 @@ impl SecretBuf {
     /// cannot allocate that copy, Python's own exception comes through and
     /// `f` is not called (0.10.0).
     fn expose(&self, py: Python<'_>, f: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        let copy = self.with(|b| Ok(Zeroizing::new(b.expose(|s| s.to_vec()))))?;
+        let copy = self.with(py, |b| Ok(Zeroizing::new(b.expose(|s| s.to_vec()))))?;
         Ok(f.call1((bytes_for_python(py, &copy)?,))?.unbind())
     }
 
-    fn __repr__(&self) -> String {
-        match lock(&self.inner).as_ref() {
+    fn __repr__(&self, py: Python<'_>) -> String {
+        match lock(py, &self.inner).as_ref() {
             Some(b) => format!("SecretBuf([REDACTED], len={})", b.len()),
             None => "SecretBuf(<consumed>)".into(),
         }
@@ -431,8 +442,8 @@ impl MasterKey {
 
     /// Consumes `key`, as in Rust.
     #[staticmethod]
-    fn from_bytes(key: &SecretBuf) -> PyResult<Self> {
-        krypto::MasterKey::from_bytes(key.take()?)
+    fn from_bytes(py: Python<'_>, key: &SecretBuf) -> PyResult<Self> {
+        krypto::MasterKey::from_bytes(key.take(py)?)
             .map(|inner| Self { inner })
             .map_err(err)
     }
@@ -510,8 +521,9 @@ fn seal<'py>(
     alg: &Alg,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let kid = array::<16>(key_id, "key_id")?;
-    let blob =
-        plaintext.with(|pt| krypto::seal(&key.inner, &kid, pt, (*alg).into()).map_err(err))?;
+    let blob = plaintext.with(py, |pt| {
+        krypto::seal(&key.inner, &kid, pt, (*alg).into()).map_err(err)
+    })?;
     bytes_for_python(py, &blob)
 }
 
@@ -534,8 +546,9 @@ fn seal_with_aad<'py>(
     aad: &[u8],
 ) -> PyResult<Bound<'py, PyBytes>> {
     let kid = array::<16>(key_id, "key_id")?;
-    let blob = plaintext
-        .with(|pt| krypto::seal_with_aad(&key.inner, &kid, pt, (*alg).into(), aad).map_err(err))?;
+    let blob = plaintext.with(py, |pt| {
+        krypto::seal_with_aad(&key.inner, &kid, pt, (*alg).into(), aad).map_err(err)
+    })?;
     bytes_for_python(py, &blob)
 }
 
@@ -603,7 +616,9 @@ struct SecretStore {
 ///
 /// SAFETY of the callers: the reference is only kept in a `SecretStore` that
 /// also holds `master`, so the object outlives it; `MasterKey` is frozen, so
-/// what it points to never moves or changes.
+/// what it points to never moves or changes. Where the reference is used
+/// while the GIL is released (0.10.0), the calling function holds `master`,
+/// or the store that holds it, for the whole call.
 #[allow(unsafe_code)] // the cast that lets a SecretStore keep its MasterKey (0.8.2)
 fn master_ref(master: &Py<MasterKey>) -> &'static krypto::MasterKey {
     let r: &krypto::MasterKey = &master.get().inner;
@@ -612,11 +627,16 @@ fn master_ref(master: &Py<MasterKey>) -> &'static krypto::MasterKey {
 }
 
 impl SecretStore {
+    /// Runs `f` on the store with its `Mutex` held for the whole of `f`, also
+    /// where `f` releases the GIL, so a call on the same store from another
+    /// thread waits for its turn and then finds the store as `f` left it
+    /// (0.10.0).
     fn with<R>(
         &self,
+        py: Python<'_>,
         f: impl FnOnce(&mut krypto::SecretStore<'static>) -> PyResult<R>,
     ) -> PyResult<R> {
-        match lock(&self.store).as_mut() {
+        match lock(py, &self.store).as_mut() {
             Some(s) => f(s),
             None => Err(PyValueError::new_err(
                 "this SecretStore was consumed by rotate or upgrade",
@@ -630,10 +650,14 @@ impl SecretStore {
     /// Opens the store, and creates it as v2 when the file is new, as in
     /// Rust. Reads both versions; on a v2 file a master key that does not fit
     /// raises `WrongKeyError`, and a file that is not what was written raises
-    /// `AuthError`.
+    /// `AuthError`. It releases the GIL while krypto opens the store, so other
+    /// threads keep running (0.10.0).
     #[staticmethod]
-    fn open(path: PathBuf, master: Py<MasterKey>) -> PyResult<Self> {
-        let store = krypto::SecretStore::open(path, master_ref(&master)).map_err(err)?;
+    fn open(py: Python<'_>, path: PathBuf, master: Py<MasterKey>) -> PyResult<Self> {
+        let key = master_ref(&master);
+        let store = py
+            .detach(|| krypto::SecretStore::open(path, key))
+            .map_err(err)?;
         Ok(Self {
             store: Mutex::new(Some(store)),
             _master: master,
@@ -642,10 +666,18 @@ impl SecretStore {
 
     /// Opens the store only if its file is format `version` (1 or 2), and
     /// creates it as that version when the file is new, as in Rust (0.9.0). A
-    /// file of the other version raises `FormatError`.
+    /// file of the other version raises `FormatError`. It releases the GIL as
+    /// `open` does (0.10.0).
     #[staticmethod]
-    fn open_with_version(path: PathBuf, master: Py<MasterKey>, version: u8) -> PyResult<Self> {
-        let store = krypto::SecretStore::open_with_version(path, master_ref(&master), version)
+    fn open_with_version(
+        py: Python<'_>,
+        path: PathBuf,
+        master: Py<MasterKey>,
+        version: u8,
+    ) -> PyResult<Self> {
+        let key = master_ref(&master);
+        let store = py
+            .detach(|| krypto::SecretStore::open_with_version(path, key, version))
             .map_err(err)?;
         Ok(Self {
             store: Mutex::new(Some(store)),
@@ -656,49 +688,66 @@ impl SecretStore {
     /// Opens a v2 store, and fails with `RollbackError` when its counter is
     /// below `min_counter`, as in Rust (0.9.0). A v1 file raises
     /// `FormatError`; with `min_counter` above 0, a missing file raises
-    /// `IoError` and nothing is created.
+    /// `IoError` and nothing is created. It releases the GIL as `open` does
+    /// (0.10.0).
     #[staticmethod]
     fn open_with_min_counter(
+        py: Python<'_>,
         path: PathBuf,
         master: Py<MasterKey>,
         min_counter: u64,
     ) -> PyResult<Self> {
-        let store =
-            krypto::SecretStore::open_with_min_counter(path, master_ref(&master), min_counter)
-                .map_err(err)?;
+        let key = master_ref(&master);
+        let store = py
+            .detach(|| krypto::SecretStore::open_with_min_counter(path, key, min_counter))
+            .map_err(err)?;
         Ok(Self {
             store: Mutex::new(Some(store)),
             _master: master,
         })
     }
 
-    fn put(&self, name: &str, secret: &SecretBuf) -> PyResult<()> {
-        self.with(|s| secret.with(|b| s.put(name, b).map_err(err)))
+    /// Stores `secret` under `name`, as in Rust. It releases the GIL while
+    /// krypto stores it, so other threads keep running; until it returns, a
+    /// call on this store or on `secret` from another thread waits for its
+    /// turn (0.10.0).
+    fn put(&self, py: Python<'_>, name: &str, secret: &SecretBuf) -> PyResult<()> {
+        self.with(py, |s| {
+            secret.with(py, |b| py.detach(|| s.put(name, b)).map_err(err))
+        })
     }
 
-    fn get(&self, name: &str) -> PyResult<SecretBuf> {
-        self.with(|s| s.get(name).map(SecretBuf::wrap).map_err(err))
+    fn get(&self, py: Python<'_>, name: &str) -> PyResult<SecretBuf> {
+        self.with(py, |s| s.get(name).map(SecretBuf::wrap).map_err(err))
     }
 
-    fn delete(&self, name: &str) -> PyResult<()> {
-        self.with(|s| s.delete(name).map_err(err))
+    /// Removes `name`, as in Rust. It releases the GIL while krypto removes
+    /// it, so other threads keep running; until it returns, a call on this
+    /// store from another thread waits for its turn (0.10.0).
+    fn delete(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+        self.with(py, |s| py.detach(|| s.delete(name)).map_err(err))
     }
 
-    fn contains(&self, name: &str) -> PyResult<bool> {
-        self.with(|s| Ok(s.contains(name)))
+    fn contains(&self, py: Python<'_>, name: &str) -> PyResult<bool> {
+        self.with(py, |s| Ok(s.contains(name)))
     }
 
-    fn list(&self, prefix: &str) -> PyResult<Vec<String>> {
-        self.with(|s| Ok(s.list(prefix)))
+    fn list(&self, py: Python<'_>, prefix: &str) -> PyResult<Vec<String>> {
+        self.with(py, |s| Ok(s.list(prefix)))
     }
 
     /// Re-encrypts the store under `new_master` and returns the new handle;
-    /// this one is consumed, as in Rust.
-    fn rotate(&self, new_master: Py<MasterKey>) -> PyResult<SecretStore> {
-        let old = lock(&self.store).take().ok_or_else(|| {
+    /// this one is consumed, as in Rust. It releases the GIL while krypto
+    /// rotates the store, so other threads keep running, and holds this handle
+    /// for the whole call: a call on it from another thread waits, and then
+    /// finds it consumed (0.10.0).
+    fn rotate(&self, py: Python<'_>, new_master: Py<MasterKey>) -> PyResult<SecretStore> {
+        let mut held = lock(py, &self.store);
+        let old = held.take().ok_or_else(|| {
             PyValueError::new_err("this SecretStore was consumed by rotate or upgrade")
         })?;
-        let store = old.rotate(master_ref(&new_master)).map_err(err)?;
+        let key = master_ref(&new_master);
+        let store = py.detach(|| old.rotate(key)).map_err(err)?;
         Ok(SecretStore {
             store: Mutex::new(Some(store)),
             _master: new_master,
@@ -706,38 +755,45 @@ impl SecretStore {
     }
 
     /// The store file's format version: 1 or 2 (0.9.0).
-    fn version(&self) -> PyResult<u8> {
-        self.with(|s| Ok(s.version()))
+    fn version(&self, py: Python<'_>) -> PyResult<u8> {
+        self.with(py, |s| Ok(s.version()))
     }
 
     /// The store file's write counter; a v1 file has no counter and reports 0
     /// (0.9.0).
-    fn counter(&self) -> PyResult<u64> {
-        self.with(|s| Ok(s.counter()))
+    fn counter(&self, py: Python<'_>) -> PyResult<u64> {
+        self.with(py, |s| Ok(s.counter()))
     }
 
     /// The store's `key_id`, 16 bytes, as in Rust (0.9.0).
     fn key_id<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        self.with(|s| Ok(PyBytes::new(py, &s.key_id())))
+        self.with(py, |s| Ok(PyBytes::new(py, &s.key_id())))
     }
 
     /// The `key_id` a store file says it has, read without the master key, as
     /// in Rust (0.9.0). It is not authenticated. A file that cannot be opened
-    /// raises `IoError`, one that is not a store file `FormatError`.
+    /// raises `IoError`, one that is not a store file `FormatError`. It
+    /// releases the GIL while krypto reads the file, so other threads keep
+    /// running (0.10.0).
     #[staticmethod]
     fn key_id_from_file<'py>(py: Python<'py>, path: PathBuf) -> PyResult<Bound<'py, PyBytes>> {
-        let id = krypto::SecretStore::key_id_from_file(path).map_err(err)?;
+        let id = py
+            .detach(|| krypto::SecretStore::key_id_from_file(path))
+            .map_err(err)?;
         Ok(PyBytes::new(py, &id))
     }
 
     /// Upgrades a v1 store to v2 in one atomic write and returns the new
     /// handle under the same master key; this one is consumed, as in Rust
-    /// (0.9.0).
+    /// (0.9.0). It releases the GIL while krypto upgrades the store, so other
+    /// threads keep running, and holds this handle for the whole call: a call
+    /// on it from another thread waits, and then finds it consumed (0.10.0).
     fn upgrade(&self, py: Python<'_>) -> PyResult<SecretStore> {
-        let old = lock(&self.store).take().ok_or_else(|| {
+        let mut held = lock(py, &self.store);
+        let old = held.take().ok_or_else(|| {
             PyValueError::new_err("this SecretStore was consumed by rotate or upgrade")
         })?;
-        let store = old.upgrade().map_err(err)?;
+        let store = py.detach(|| old.upgrade()).map_err(err)?;
         Ok(SecretStore {
             store: Mutex::new(Some(store)),
             _master: self._master.clone_ref(py),
@@ -888,7 +944,7 @@ fn ed25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBy
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ed25519_public<'py>(py: Python<'py>, seed: &SecretBuf) -> PyResult<Bound<'py, PyBytes>> {
-    let p = seed.with(|s| krypto::sign::ed25519_public(s).map_err(err))?;
+    let p = seed.with(py, |s| krypto::sign::ed25519_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
@@ -903,7 +959,7 @@ fn ed25519_sign<'py>(
     seed: &SecretBuf,
     message: &[u8],
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let sig = seed.with(|s| krypto::sign::ed25519_sign(s, message).map_err(err))?;
+    let sig = seed.with(py, |s| krypto::sign::ed25519_sign(s, message).map_err(err))?;
     Ok(PyBytes::new(py, &sig))
 }
 
@@ -947,7 +1003,7 @@ fn ecdsa_p256_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, P
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
 fn ecdsa_p256_public<'py>(py: Python<'py>, pkcs8: &SecretBuf) -> PyResult<Bound<'py, PyBytes>> {
-    let p = pkcs8.with(|s| krypto::sign::ecdsa_p256_public(s).map_err(err))?;
+    let p = pkcs8.with(py, |s| krypto::sign::ecdsa_p256_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
@@ -962,7 +1018,9 @@ fn ecdsa_p256_sign<'py>(
     pkcs8: &SecretBuf,
     message: &[u8],
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let sig = pkcs8.with(|s| krypto::sign::ecdsa_p256_sign(s, message).map_err(err))?;
+    let sig = pkcs8.with(py, |s| {
+        krypto::sign::ecdsa_p256_sign(s, message).map_err(err)
+    })?;
     Ok(PyBytes::new(py, &sig))
 }
 
@@ -989,7 +1047,7 @@ fn mldsa65_ed25519_public<'py>(
     py: Python<'py>,
     private: &SecretBuf,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let p = private.with(|s| krypto::sign::mldsa65_ed25519_public(s).map_err(err))?;
+    let p = private.with(py, |s| krypto::sign::mldsa65_ed25519_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
@@ -1000,8 +1058,9 @@ fn mldsa65_ed25519_sign<'py>(
     context: &[u8],
     message: &[u8],
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let sig =
-        private.with(|s| krypto::sign::mldsa65_ed25519_sign(s, context, message).map_err(err))?;
+    let sig = private.with(py, |s| {
+        krypto::sign::mldsa65_ed25519_sign(s, context, message).map_err(err)
+    })?;
     Ok(PyBytes::new(py, &sig))
 }
 
@@ -1023,13 +1082,13 @@ fn x25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyByt
 
 #[pyfunction]
 fn x25519_public<'py>(py: Python<'py>, secret: &SecretBuf) -> PyResult<Bound<'py, PyBytes>> {
-    let p = secret.with(|s| krypto::exchange::x25519_public(s).map_err(err))?;
+    let p = secret.with(py, |s| krypto::exchange::x25519_public(s).map_err(err))?;
     Ok(PyBytes::new(py, &p))
 }
 
 #[pyfunction]
-fn x25519_shared(secret: &SecretBuf, peer_public: &[u8]) -> PyResult<SecretBuf> {
-    secret.with(|s| {
+fn x25519_shared(py: Python<'_>, secret: &SecretBuf, peer_public: &[u8]) -> PyResult<SecretBuf> {
+    secret.with(py, |s| {
         krypto::exchange::x25519_shared(s, peer_public)
             .map(SecretBuf::wrap)
             .map_err(err)
@@ -1089,8 +1148,9 @@ fn hpke_kem_public<'py>(
     kem: &Kem,
     recipient_secret: &SecretBuf,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let p =
-        recipient_secret.with(|s| krypto::hpke::hpke_kem_public((*kem).into(), s).map_err(err))?;
+    let p = recipient_secret.with(py, |s| {
+        krypto::hpke::hpke_kem_public((*kem).into(), s).map_err(err)
+    })?;
     Ok(PyBytes::new(py, &p))
 }
 
@@ -1102,19 +1162,21 @@ fn hpke_seal<'py>(
     aad: &[u8],
     plaintext: &SecretBuf,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let envelope = plaintext
-        .with(|pt| krypto::hpke::hpke_seal(recipient_public, info, aad, pt).map_err(err))?;
+    let envelope = plaintext.with(py, |pt| {
+        krypto::hpke::hpke_seal(recipient_public, info, aad, pt).map_err(err)
+    })?;
     bytes_for_python(py, &envelope)
 }
 
 #[pyfunction]
 fn hpke_open(
+    py: Python<'_>,
     recipient_secret: &SecretBuf,
     info: &[u8],
     aad: &[u8],
     envelope: &[u8],
 ) -> PyResult<SecretBuf> {
-    recipient_secret.with(|s| {
+    recipient_secret.with(py, |s| {
         krypto::hpke::hpke_open(s, info, aad, envelope)
             .map(SecretBuf::wrap)
             .map_err(err)
@@ -1131,7 +1193,7 @@ fn hpke_seal_with<'py>(
     aad: &[u8],
     plaintext: &SecretBuf,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let envelope = plaintext.with(|pt| {
+    let envelope = plaintext.with(py, |pt| {
         krypto::hpke::hpke_seal_with(
             (*kem).into(),
             (*aead).into(),
@@ -1147,6 +1209,7 @@ fn hpke_seal_with<'py>(
 
 #[pyfunction]
 fn hpke_open_with(
+    py: Python<'_>,
     kem: &Kem,
     aead: &Aead,
     recipient_secret: &SecretBuf,
@@ -1154,7 +1217,7 @@ fn hpke_open_with(
     aad: &[u8],
     envelope: &[u8],
 ) -> PyResult<SecretBuf> {
-    recipient_secret.with(|s| {
+    recipient_secret.with(py, |s| {
         krypto::hpke::hpke_open_with((*kem).into(), (*aead).into(), s, info, aad, envelope)
             .map(SecretBuf::wrap)
             .map_err(err)
@@ -1170,7 +1233,7 @@ fn hpke_upgrade<'py>(
     aad: &[u8],
     envelope: &[u8],
 ) -> PyResult<Bound<'py, PyBytes>> {
-    let upgraded = old_recipient_secret.with(|s| {
+    let upgraded = old_recipient_secret.with(py, |s| {
         krypto::hpke::hpke_upgrade(s, new_recipient_public, info, aad, envelope).map_err(err)
     })?;
     bytes_for_python(py, &upgraded)
