@@ -4,6 +4,8 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0-rc3]
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after
