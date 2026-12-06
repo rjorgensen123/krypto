@@ -697,8 +697,9 @@ pub fn derive_key(password: &SecretString, salt: &[u8], preset: Preset)
 ```
 
 - `verify` is constant-time. `Auth` means the password does not match: a **wrong password**, or a
-  PHC string that can be read but was cut short or altered. `Format` means the PHC string cannot
-  be read or is foreign. Do not merge them.
+  PHC string that was cut short or altered but is still whole and inside the accepted ranges.
+  `Format` means the PHC string cannot be read, is foreign, *(0.10.0)* lacks its salt or its hash,
+  or lies outside the accepted ranges. Do not merge them.
 - `hash` gives a PHC string for Argon2id, version 19 (`v=19`), with the preset's parameters, a
   random salt of 16 bytes and a hash of 32 bytes.
 - *(0.8.2)* `verify` accepts **Argon2id, version 19** with the `v=19` field present, and parameters
@@ -709,7 +710,8 @@ pub fn derive_key(password: &SecretString, salt: &[u8], preset: Preset)
   bytes and the hash 10 to 64 bytes, and the length of the stored hash is the length of the output
   compared. Associated data (`data=`) of up to 32 bytes is accepted and given to Argon2; krypto
   never writes it. Anything else — Argon2i, Argon2d, version 16, a string without `v=`, a `keyid`
-  (it names a secret key krypto does not have), parameters outside the range — is `Format`,
+  (it names a secret key krypto does not have), parameters outside the range, *(0.10.0)* a string
+  without its salt or without its hash — is `Format`,
   refused before Argon2 runs, so a stored string cannot make one call use more memory or time than
   that.
 - When the working memory of Argon2 cannot be had, `hash` and, *(0.9.0)*, `derive_key` answer

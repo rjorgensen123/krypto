@@ -279,6 +279,55 @@ fn hash_with_keyid_gives_format() {
     assert_refused(&phc);
 }
 
+/// A hash made by `hash` and cut so that its hash, or its salt and its hash,
+/// are gone is `Format` (0.10.0), with the right password and with a wrong
+/// one: krypto cannot check it, so it is not reported as a wrong password.
+#[test]
+fn phc_without_its_hash_or_its_salt_gives_format() {
+    let pw = SecretString::from_string(RANGE_PASSWORD.to_string()).unwrap();
+    let wrong = SecretString::from_string("wrong-password-123".to_string()).unwrap();
+    let phc = password::hash(&pw, Preset::Interactive).unwrap();
+    let (without_hash, _) = phc.rsplit_once('$').unwrap();
+    let (without_salt_and_hash, _) = without_hash.rsplit_once('$').unwrap();
+    assert!(without_salt_and_hash.ends_with(",p=2"), "PHC string: {phc}");
+    for (cut, missing) in [(without_hash, "hash"), (without_salt_and_hash, "salt")] {
+        assert_eq!(assert_refused(cut), format!("PHC string has no {missing}"));
+        match password::verify(&wrong, cut) {
+            Err(Error::Format(_)) => {}
+            other => panic!("expected Format for {cut} with a wrong password, got {other:?}"),
+        }
+    }
+}
+
+/// A PHC string with a salt and a hash of the given lengths, in bytes.
+fn phc_with_lengths(salt: usize, hash: usize) -> String {
+    let b64 = |n: usize| krypto::base64::encode_nopad(&vec![b'x'; n]).unwrap();
+    format!("$argon2id$v=19$m=65536,t=2,p=1${}${}", b64(salt), b64(hash))
+}
+
+/// A salt is 8 to 48 bytes and a hash 10 to 64 bytes (0.10.0): one byte
+/// outside either range is `Format`.
+#[test]
+fn salt_or_hash_one_byte_outside_its_range_gives_format() {
+    for (salt, hash) in [(7, 32), (49, 32), (16, 9), (16, 65)] {
+        assert_refused(&phc_with_lengths(salt, hash));
+    }
+}
+
+/// A salt at either end of its range is read (0.10.0): the string does not
+/// match, so it is `Auth`, not `Format`.
+#[test]
+fn salt_at_either_end_of_its_range_is_read() {
+    let pw = SecretString::from_string(RANGE_PASSWORD.to_string()).unwrap();
+    for salt in [8, 48] {
+        let phc = phc_with_lengths(salt, 32);
+        match password::verify(&pw, &phc) {
+            Err(Error::Auth) => {}
+            other => panic!("expected Auth for {phc}, got {other:?}"),
+        }
+    }
+}
+
 /// The password is bounded (0.9.0): `MAX_PASSWORD_BYTES` is taken, one byte
 /// more is `Format` in `hash`, `verify` and `derive_key`, refused before
 /// Argon2 runs (`verify` would otherwise answer `Auth`).

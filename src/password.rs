@@ -115,6 +115,16 @@ const MIN_T: u32 = 2;
 /// The lowest parallelism a stored hash may carry (0.8.2): the floor
 /// (`spec/SPEC-keys.md` §8).
 const MIN_P: u32 = 1;
+/// The shortest salt, in bytes, a stored hash may carry (0.10.0). krypto's own
+/// hashes carry 16 (`spec/SPEC-keys.md` §8).
+const MIN_SALT_BYTES: usize = 8;
+/// The longest salt, in bytes, a stored hash may carry (0.10.0).
+const MAX_SALT_BYTES: usize = 48;
+/// The shortest hash, in bytes, a stored hash may carry (0.10.0). krypto's own
+/// hashes carry 32 (`spec/SPEC-keys.md` §8).
+const MIN_HASH_BYTES: usize = 10;
+/// The longest hash, in bytes, a stored hash may carry (0.10.0).
+const MAX_HASH_BYTES: usize = 64;
 
 /// Refuse a parsed PHC string that krypto does not make or could not make
 /// (0.8.2), before argon2 does any work: anything but Argon2id, a version
@@ -122,9 +132,12 @@ const MIN_P: u32 = 1;
 /// not have), and parameters outside the accepted range. The ceiling is the
 /// `High` preset plus a margin (m + 25 %, t + 1, p + 1), so a stored string
 /// cannot make one call use much more memory or time than krypto's own hashes
-/// do. The messages say which field is refused, and never carry the salt or
-/// the hash; a refused algorithm is named, and the parser admits there only
-/// the letters a to z in lower case, digits and hyphens, at most 32 characters.
+/// do. (0.10.0) It also refuses a string without its salt or without its hash,
+/// a salt outside 8 to 48 bytes and a hash outside 10 to 64 bytes, so a string
+/// argon2 cannot check is not answered as a wrong password. The messages say
+/// which field is refused, and never carry the salt or the hash; a refused
+/// algorithm is named, and the parser admits there only the letters a to z in
+/// lower case, digits and hyphens, at most 32 characters.
 fn check_stored_hash(parsed: &PasswordHash) -> Result<(), Error> {
     if parsed.algorithm.as_str() != Algorithm::Argon2id.as_str() {
         return Err(Error::Format(format!(
@@ -170,22 +183,50 @@ fn check_stored_hash(parsed: &PasswordHash) -> Result<(), Error> {
             )));
         }
     }
+    let parts = [
+        (
+            "salt",
+            parsed.salt.as_ref().map(|salt| salt.len()),
+            MIN_SALT_BYTES..=MAX_SALT_BYTES,
+        ),
+        (
+            "hash",
+            parsed.hash.as_ref().map(|hash| hash.len()),
+            MIN_HASH_BYTES..=MAX_HASH_BYTES,
+        ),
+    ];
+    for (name, len, range) in parts {
+        let Some(len) = len else {
+            return Err(Error::Format(format!("PHC string has no {name}")));
+        };
+        if !range.contains(&len) {
+            return Err(Error::Format(format!(
+                "PHC {name} is {len} bytes, outside the accepted range {}..={}",
+                range.start(),
+                range.end()
+            )));
+        }
+    }
     Ok(())
 }
 
 /// Verify a password against a PHC string (constant-time). `Ok(())` on match;
 /// `Error::Auth` when it does not match: a wrong password, or a PHC string that
-/// parses but was cut short or altered. `Error::Format` on a PHC string that
-/// cannot be parsed or is foreign (e.g. a scrypt hash or unknown params) — so a
-/// hash krypto cannot check is not misdiagnosed as "wrong password".
+/// was cut short or altered but is still whole and inside the accepted ranges.
+/// `Error::Format` on a PHC string that cannot be parsed, is foreign (e.g. a
+/// scrypt hash or unknown params), lacks its salt or its hash (0.10.0), or
+/// lies outside the accepted ranges — so a hash krypto cannot check is not
+/// misdiagnosed as "wrong password".
 ///
 /// Only what krypto makes or can make is accepted (0.8.2): Argon2id, version
 /// 19 with the `v=19` field present, `65 536 ≤ m ≤ 327 680` KiB, `2 ≤ t ≤ 5`
-/// and `1 ≤ p ≤ 5`. The ceiling is [`Preset::High`] plus a margin (m + 25 %,
-/// t + 1, p + 1) and moves with it. Associated data (`data=`) is accepted and
-/// used. Anything else, such as Argon2i, Argon2d, version 16, a `keyid` (a
-/// secret key krypto does not have) or parameters outside that range, is
-/// `Error::Format`, refused before argon2 runs.
+/// and `1 ≤ p ≤ 5`, and (0.10.0) a salt of 8 to 48 bytes and a hash of 10 to
+/// 64 bytes, both present. The ceiling is [`Preset::High`] plus a margin
+/// (m + 25 %, t + 1, p + 1) and moves with it. Associated data (`data=`) is
+/// accepted and used. Anything else, such as Argon2i, Argon2d, version 16, a
+/// `keyid` (a secret key krypto does not have), parameters outside that range,
+/// or a string cut so that its hash is gone, is `Error::Format`, refused before
+/// argon2 runs.
 ///
 /// `password` is at most [`MAX_PASSWORD_BYTES`] and `phc` at most
 /// [`MAX_PHC_BYTES`]; a longer one is `Error::Format`, checked in that order,

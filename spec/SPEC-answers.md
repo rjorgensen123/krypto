@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.4 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -82,10 +82,11 @@ format:
   file the key check and the MAC come first, giving `WrongKey` and `Auth`; a structure that is
   invalid under a MAC that holds was written that way, and is `Format`.
 - **A stored password hash** (SPEC-keys). `Format` when it cannot be read, is of another kind,
-  or lies outside the accepted range, so that a hash krypto cannot check is not reported as a
-  wrong password. `Auth` when it can be read and does not match: the string carries no check
+  lacks its salt or its hash, or lies outside the accepted range, so that a hash krypto cannot
+  check is not reported as a wrong password. `Auth` when it can be read and does not match: the string carries no check
   of its own, so an altered hash that still reads looks like a wrong password. A hash that was
-  cut or altered can therefore land on either side, depending on whether what is left reads.
+  cut or altered can therefore land on either side, depending on whether what is left is still a
+  whole string inside the accepted range.
 
 **Where a writer can choose.** These are the places where a writer of stored data can turn
 what would be `Auth` into another answer:
@@ -96,7 +97,7 @@ what would be `Auth` into another answer:
 | an HPKE envelope made larger than its size limit, with a changed magic, or cut to less than its magic; and, under an open that names its algorithms, with an id changed to another algorithm krypto offers | `Format` |
 | a store file with a changed magic, cut to less than its magic and version, of an unknown version or another version than the open names, over its size limit, or replaced by a directory, a named pipe or a device | `Format` |
 | a broken version 1 store file, an entry that is no longer a blob included | `Format` |
-| a password hash changed until it no longer reads | `Format` |
+| a password hash changed until it no longer reads, or cut so that its salt or its hash is gone | `Format` |
 | a changed salt or key check of a version 2 store file | `WrongKey` |
 | a store file that can no longer be opened: removed under an anchored open, made unreadable, or replaced by a socket; something other than a regular file at the lock file's name | `Io` |
 
@@ -166,3 +167,4 @@ Outside krypto: none.
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |
 | 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |
+| 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |

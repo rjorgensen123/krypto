@@ -19,6 +19,13 @@ the system's error, as `Io` from the check before the root changes. The document
 `close_inherited_fds` needs glibc 2.34 beside Linux 5.9, README names `cargo deny check`, and
 `DEVELOPMENT.md` says which tests are skipped when they run as root.
 
+### ⚠ Fixed — `password::verify`: a stored hash without its salt or its hash is `Format` *(2026-12-06)*
+
+A PHC string cut so that its hash part was gone answered `Auth`, a wrong password, for every
+password. It now answers `Format`, before Argon2 runs, and krypto checks the length of the salt
+(8 to 48 bytes) and of the hash (10 to 64 bytes) itself. ⚠ A caller that tells `Auth` from
+`Format` gets the new answer for such a string.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

@@ -458,9 +458,10 @@ The check takes the same time regardless of outcome, so nobody can guess their w
 measuring the response time.
 
 You get `Error::Auth` when the password does not match: when it is wrong, and also when the stored
-string can be read but was cut short or altered. If the stored string cannot be read at all, or is
-from another scheme, you get `Error::Format` — so a string krypto cannot check is not taken for a
-wrong password.
+string was cut short or altered but is still whole and inside the accepted ranges. If the stored
+string cannot be read at all, is from another scheme, *(0.10.0)* lacks its salt or its hash, or lies
+outside the accepted ranges, you get `Error::Format` — so a string krypto cannot check is not taken
+for a wrong password.
 
 *(0.8.2)* `verify` accepts Argon2id, version 19 (`v=19` in the string), with parameters from the
 floor up to a little above `High` — memory 64–320 MiB, t from 2 to 5, p from 1 to 5. Within that it

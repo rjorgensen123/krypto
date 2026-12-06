@@ -1,6 +1,6 @@
 # SPEC-keys — keys, key derivation, the master key's id, and passwords
 
-**Spec version:** 0.1 (2026-11-18) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.2 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies the keys krypto works with: what a master key must be, how working
 keys are derived from it, how a key generation is named, how a key is replaced, and how
@@ -190,8 +190,10 @@ string is at most 512 bytes. What lies outside all this is `Format`, refused bef
 than krypto's own hashes do, and a foreign hash is not reported as a wrong password. The
 result is compared with the stored hash in constant time.
 
-A wrong password is `Auth`. A hash that was cut or altered is `Auth` or `Format`, depending on
-whether what is left still reads (SPEC-answers).
+A wrong password is `Auth`. A stored string that was cut or altered is `Format` when what is
+left is no longer a whole string inside these ranges, and a string without its salt or without
+its hash is one such. It is `Auth` when what is left still is one: the string carries no check
+of its own, so it then looks like a wrong password (SPEC-answers).
 
 **A key, to seal with,** is 32 bytes from Argon2id over the password and a salt of 16 to 1024
 bytes, with the preset's numbers, written straight into protected memory. The salt is not
@@ -229,3 +231,4 @@ Outside krypto:
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
