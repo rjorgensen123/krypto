@@ -8,7 +8,7 @@ use super::Finding;
 /// Any of the formats below.
 pub fn from_text(text: &str) -> Option<Finding> {
     password_hash(text)
-        .or_else(|| age(text))
+        .or_else(|| age(text.as_bytes()))
         .or_else(|| age_key(text))
         .or_else(|| minisign(text))
         .or_else(|| ansible_vault(text))
@@ -142,19 +142,30 @@ fn password_hash(text: &str) -> Option<Finding> {
     None
 }
 
-/// age: `age-encryption.org/v1`, then one stanza per recipient.
-fn age(text: &str) -> Option<Finding> {
-    if !text.starts_with("age-encryption.org/v1") {
+/// age: `age-encryption.org/v1`, then one stanza per recipient, then the
+/// `--- ` line with the header's MAC. The header is read as bytes up to and
+/// including that line, or to the end where there is none, and nothing after
+/// it: the payload that follows is not text, and a line in it is never taken
+/// for a recipient (0.10.0).
+pub fn age(input: &[u8]) -> Option<Finding> {
+    if !input.starts_with(b"age-encryption.org/v1") {
         return None;
     }
     // The type on each `-> ` line is appended as it is read, so no list is
     // kept. A line with no type adds an empty name; only no line is `none`.
     let mut recipients = String::new();
     let mut any = false;
-    for stanza in text.lines().filter_map(|l| l.strip_prefix("-> ")) {
+    for line in input.split(|&b| b == b'\n') {
+        if line.starts_with(b"--- ") {
+            break;
+        }
+        let Some(stanza) = line.strip_prefix(b"-> ") else {
+            continue;
+        };
         if any {
             recipients.push_str(", ");
         }
+        let stanza = String::from_utf8_lossy(stanza);
         recipients.push_str(stanza.split_whitespace().next().unwrap_or(""));
         any = true;
     }

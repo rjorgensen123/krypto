@@ -524,6 +524,44 @@ fn inspect_tells_what_others_made() {
     }
 }
 
+/// `inspect` tells an age file from its header alone (0.10.0): the binary
+/// file, whose payload is not text, with one recipient and with two, gives the
+/// recipient types of its header; the armored file gives the same, wrapped in
+/// PEM; and a line that starts with `-> ` after the header's `--- ` line is
+/// not taken for a recipient.
+#[test]
+fn inspect_tells_an_age_file_from_its_header() {
+    const CIPHER: &str = "  cipher      ChaCha20-Poly1305 (STREAM), file key from the recipients";
+    const PEM: &str = "  wrapped in  PEM (AGE ENCRYPTED FILE)\n";
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/inspect-built");
+    let read = |name: &str| std::fs::read(dir.join(name)).unwrap();
+    let report = |wrapped: &str, types: &str| {
+        format!("age encrypted file\n{wrapped}  recipients  {types}\n{CIPHER}")
+    };
+    let (one, two) = (read("age-x25519.age"), read("age-two.age"));
+    assert!(std::str::from_utf8(&one).is_err() && std::str::from_utf8(&two).is_err());
+    // The header of the file with one recipient, up to and including its
+    // `--- ` line, followed by text with a line that starts with `-> `.
+    let mac_at = one.windows(5).position(|w| w == b"\n--- ").unwrap() + 1;
+    let end = mac_at + one[mac_at..].iter().position(|&b| b == b'\n').unwrap() + 1;
+    let text_after = [
+        &one[..end],
+        b"some text\n-> not-a-recipient abc\nmore text\n",
+    ]
+    .concat();
+    let inputs = [
+        (one, report("", "X25519")),
+        (two, report("", "X25519, ssh-ed25519")),
+        (read("age-x25519.armor"), report(PEM, "X25519")),
+        (text_after, report("", "X25519")),
+    ];
+    for (input, expected) in inputs {
+        let out = run(&["inspect"], &input);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        assert_eq!(text(&out), expected);
+    }
+}
+
 /// `inspect` shows the parameters of an Argon2i or Argon2d password hash both
 /// with a `v=` field and without one, as older strings have, and not its salt.
 #[test]

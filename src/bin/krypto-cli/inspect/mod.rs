@@ -142,8 +142,14 @@ fn inspect_at(input: &[u8], depth: u8) -> Finding {
     if let Some(found) = ours.iter().find_map(|f| f(input)) {
         return found;
     }
-    // Part 2: what others make, told from bytes.
-    let theirs = [files::from_magic, pkix::from_der, pgp::from_binary];
+    // Part 2: what others make, told from bytes. An age file is told by its
+    // header, which is text even where the payload after it is not (0.10.0).
+    let theirs = [
+        files::from_magic,
+        pkix::from_der,
+        pgp::from_binary,
+        text::age,
+    ];
     if let Some(found) = theirs.iter().find_map(|f| f(input)) {
         return found;
     }
