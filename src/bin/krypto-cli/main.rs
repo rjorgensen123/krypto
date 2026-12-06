@@ -23,8 +23,11 @@
 //! Input comes on stdin, output goes to stdout. Each command takes only its own
 //! flags. Exit codes: 0 ok · 1 I/O, input the command cannot take, a hardening
 //! error, or internal
-//! · 2 the call is wrong (also stdin over 64 MiB, or a flag value krypto
-//! refuses) · 3 authentication failed (tampering, or the wrong context or salt;
+//! · 2 the call is wrong (also stdin over its limit, or a flag value krypto
+//! refuses; the limit is 64 MiB, and (0.10.0) for `open` the largest blob,
+//! 64 MiB + 86 bytes, and for `inspect` the largest HPKE envelope,
+//! 64 MiB + 1147 bytes)
+//! · 3 authentication failed (tampering, or the wrong context or salt;
 //! for `verify`, the signature does not hold) · 4 the blob's key id is not this
 //! key's (another key generation, or a changed key id).
 //! Messages go to stderr, never with key material or plaintext.
@@ -238,8 +241,10 @@ fn overview() -> String {
          \x20 0  ok\n\
          \x20 1  I/O, input the command cannot take, a hardening error, or an\n\
          \x20    internal error\n\
-         \x20 2  the call is wrong: also stdin over 64 MiB, or a flag value krypto\n\
-         \x20    refuses\n\
+         \x20 2  the call is wrong: also stdin over its limit, or a flag value krypto\n\
+         \x20    refuses; the limit is 64 MiB, for open 64 MiB + 86 bytes (the\n\
+         \x20    largest blob) and for inspect 64 MiB + 1147 bytes (the largest HPKE\n\
+         \x20    envelope)\n\
          \x20 3  authentication failed: tampering, or the wrong context or salt;\n\
          \x20    for verify, the signature does not hold\n\
          \x20 4  the blob's key id is not this key's: another key generation, or a\n\
@@ -357,7 +362,8 @@ fn run(argv: Vec<String>) -> Result<(), Fail> {
         "inspect" => {
             // Too many elements in one structure is input `inspect` cannot
             // take: exit 1, with no report (0.9.0).
-            let found = inspect::inspect(&read_stdin()?).map_err(|msg| Fail { code: 1, msg })?;
+            let input = read_stdin(MAX_INSPECT_STDIN)?;
+            let found = inspect::inspect(&input).map_err(|msg| Fail { code: 1, msg })?;
             line(&found.report())?;
             if found.changed {
                 return Err(Fail::krypto(krypto::Error::Auth));
@@ -368,7 +374,9 @@ fn run(argv: Vec<String>) -> Result<(), Fail> {
             &hex::encode(&master(&args)?.key_id().map_err(Fail::krypto)?).map_err(Fail::krypto)?,
         ),
         "seal" | "open" | "mac" => aead(&args),
-        "sha256" => line(&hex::encode(&krypto::sha256(&read_stdin()?)).map_err(Fail::krypto)?),
+        "sha256" => {
+            line(&hex::encode(&krypto::sha256(&read_stdin(MAX_STDIN)?)).map_err(Fail::krypto)?)
+        }
         "verify" => verify(&args),
         "bench" => bench(),
         _ => unreachable!("the command is checked in parse"),
@@ -397,7 +405,11 @@ fn aead(args: &Args) -> Result<(), Fail> {
         let plaintext = read_stdin_secret()?;
         return out(&seal(&key, &id, &plaintext, alg).map_err(Fail::krypto)?);
     }
-    let input = read_stdin()?;
+    let limit = match args.command.as_str() {
+        "open" => MAX_OPEN_STDIN,
+        _ => MAX_STDIN,
+    };
+    let input = read_stdin(limit)?;
     match args.command.as_str() {
         "open" => {
             // Another key generation is routing (4), not tampering (3), so the
@@ -445,7 +457,7 @@ fn verify(args: &Args) -> Result<(), Fail> {
     };
     let public = hex_arg(args, "--public", max_public)?;
     let signature = hex_arg(args, "--signature", max_signature)?;
-    let message = read_stdin()?;
+    let message = read_stdin(MAX_STDIN)?;
     let checked = match check {
         Some(check) => check(&public, &message, &signature),
         None => {
@@ -526,8 +538,20 @@ fn bench() -> Result<(), Fail> {
     out(report.as_bytes())
 }
 
-/// The most stdin may hold, so an endless stream is not buffered without end.
+/// The most stdin may hold, so an endless stream is not buffered without end:
+/// for `seal` and every command that has no limit of its own below.
 const MAX_STDIN: usize = 64 * 1024 * 1024;
+
+/// The most stdin may hold for `open`: the largest blob the library makes and
+/// opens, the blob of a plaintext of `MAX_DATA_BYTES` with its 54-byte header
+/// and the longest tag, 32 bytes. The library's own constant is private
+/// (0.10.0).
+const MAX_OPEN_STDIN: usize = krypto::MAX_DATA_BYTES + 54 + 32;
+
+/// The most stdin may hold for `inspect`: the largest HPKE envelope the library
+/// makes and opens, which is larger than the largest blob (0.10.0).
+const MAX_INSPECT_STDIN: usize = krypto::hpke::MAX_HPKE_ENVELOPE_BYTES;
+const _: () = assert!(MAX_INSPECT_STDIN >= MAX_OPEN_STDIN);
 
 /// The plaintext for `seal`, from stdin, without leaving copies of it behind.
 /// It is read in chunks bigger than stdin's own buffer, which is then
@@ -559,15 +583,16 @@ fn read_stdin_secret() -> Result<SecretBuf, Fail> {
     SecretBuf::from_vec(std::mem::take(&mut *buf)).map_err(Fail::krypto)
 }
 
-/// Stdin that is not a secret: a blob, data to hash or MAC, a message.
-fn read_stdin() -> Result<Vec<u8>, Fail> {
+/// Stdin that is not a secret: a blob, data to hash or MAC, a message. More
+/// than `limit` bytes is a wrong call, and the message names the limit.
+fn read_stdin(limit: usize) -> Result<Vec<u8>, Fail> {
     let mut input = Vec::new();
     std::io::stdin()
-        .take(MAX_STDIN as u64 + 1)
+        .take(limit as u64 + 1)
         .read_to_end(&mut input)
         .map_err(|e| Fail::io(format!("reading stdin failed: {e}")))?;
-    if input.len() > MAX_STDIN {
-        return Err(Fail::usage(format!("stdin is more than {MAX_STDIN} bytes")));
+    if input.len() > limit {
+        return Err(Fail::usage(format!("stdin is more than {limit} bytes")));
     }
     Ok(input)
 }

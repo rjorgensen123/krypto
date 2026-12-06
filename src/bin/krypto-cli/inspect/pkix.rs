@@ -161,7 +161,7 @@ fn pbes2(params: Tlv) -> Option<(String, String)> {
             let iterations = fields
                 .get(1)
                 .filter(|t| t.tag == INTEGER)
-                .map(|t| t.body.iter().fold(0u64, |a, &b| (a << 8) | b as u64));
+                .map(iteration_count);
             let prf = fields
                 .iter()
                 .find(|t| t.tag == SEQUENCE)
@@ -169,7 +169,7 @@ fn pbes2(params: Tlv) -> Option<(String, String)> {
                 .map(|(o, _)| der::name_of(&o))
                 .unwrap_or_else(|| "HMAC-SHA1".into());
             match iterations {
-                Some(n) => format!("PBKDF2 with {prf}, {n} iterations"),
+                Some(count) => format!("PBKDF2 with {prf}, {count}"),
                 None => format!("PBKDF2 with {prf}"),
             }
         }
@@ -265,11 +265,30 @@ fn mac_data(mac: &Tlv) -> Option<String> {
     let iterations = parts
         .get(2)
         .filter(|t| t.tag == INTEGER)
-        .map(|t| t.body.iter().fold(0u64, |a, &b| (a << 8) | b as u64));
+        .map(iteration_count);
     Some(match iterations {
-        Some(n) => format!("HMAC with {}, {n} iterations", der::name_of(&oid)),
+        Some(count) => format!("HMAC with {}, {count}", der::name_of(&oid)),
         None => format!("HMAC with {}", der::name_of(&oid)),
     })
+}
+
+/// An iteration count, a DER INTEGER, as `2048 iterations` where it is a
+/// number from 0 to `u64::MAX`; leading zero bytes, such as the one DER puts
+/// before a high bit, do not count. Otherwise what the report shows instead,
+/// so a count is never shown as another number (0.10.0):
+/// `invalid iteration count` for an empty or negative INTEGER, and
+/// `iteration count too large to show` for one that does not fit in 64 bits.
+fn iteration_count(integer: &Tlv) -> String {
+    let body = integer.body;
+    if body.first().is_none_or(|b| b & 0x80 != 0) {
+        return "invalid iteration count".into();
+    }
+    let digits = &body[body.iter().take_while(|&&b| b == 0).count()..];
+    if digits.len() > 8 {
+        return "iteration count too large to show".into();
+    }
+    let count = digits.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b));
+    format!("{count} iterations")
 }
 
 /// How the bags inside a PKCS#12 bundle are protected.

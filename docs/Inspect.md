@@ -19,6 +19,9 @@ armor. Where the limit stops the unwrapping, the report ends with a `note` that 
 OpenPGP packets of one input, and the arcs of one OID. A DER structure it reads or an OpenPGP input
 with more is refused with exit `1`, a message on stderr and no report, and an OID with more arcs is
 shown as `OID too long to show`. *(0.9.0)*
+An iteration count of PBKDF2 or of a PKCS#12 bundle's MAC is shown as a number only where it is
+not negative and fits in 64 bits; a larger one is shown as `iteration count too large to show`, and
+an empty or negative one as `invalid iteration count`. *(0.10.0)*
 What is inside is told, with the wrapping. Anything it cannot place is `not recognized`, with its
 length and whether it looks like text, random bytes or other binary data. Random bytes cannot be
 told apart: encrypted data, compressed data and key material all look the same.
@@ -31,7 +34,9 @@ that starts with `FAFH` but is cut short of its 11-byte header, of its `enc` or 
 whose header names a version or an id krypto does not know, as for `hpke_open`; `1` when stdin
 cannot be read or stdout cannot be written, as when the reader of a pipe is gone, or *(0.9.0)*
 when a DER structure it reads or an OpenPGP input holds more than 4096 elements; and `2` when
-stdin is more than 64 MiB, or for a wrong call: `inspect` takes no arguments, apart from `--help`
+stdin is more than *(0.10.0)* `hpke::MAX_HPKE_ENVELOPE_BYTES` (64 MiB and 1147 bytes, the
+largest HPKE envelope, which is larger than the largest blob; it was 64 MiB), or for a wrong
+call: `inspect` takes no arguments, apart from `--help`
 and `-h`, which print the help. Other changes to a blob or to an HPKE envelope still give a
 report and exit `0`; it takes `open` or `hpke_open`, with the key, to find them. A store file of a
 version krypto does not know, and a version 1 store file cut short of its 37-byte header, are

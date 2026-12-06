@@ -118,8 +118,8 @@ for checking from a shell what they made; it is not a product.
 
 ## Test
 
-One test holds a secret of 64 MiB in locked memory, so `cargo test` needs a locked-memory limit
-(`RLIMIT_MEMLOCK`, `ulimit -l`) of 65 MiB or more.
+Two tests hold a secret of 64 MiB in locked memory, one of them through `krypto-cli`, so
+`cargo test` needs a locked-memory limit (`RLIMIT_MEMLOCK`, `ulimit -l`) of 65 MiB or more.
 
 ```sh
 cargo test                     # incl. official AEAD/signature/DH vectors, that the memory protection and

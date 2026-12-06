@@ -44,6 +44,13 @@ raises Python's `MemoryError` when Python has no memory for it; it raised `Panic
 payload of an age file is binary. It now reads the header alone and stops at the header's last
 line, and it reports the armored form the same way.
 
+### Fixed — `krypto-cli`: `open` and `inspect` take the largest blob, and a count that does not fit is not shown as a number *(2026-12-06)*
+
+`open` and `inspect` refused a blob that `seal` had made from a plaintext within 86 bytes of
+64 MiB. `open` now reads up to the largest blob and `inspect` up to the largest HPKE envelope.
+`inspect` showed an iteration count of more than 64 bits as another number; it now says that the
+count is too large to show.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

@@ -120,6 +120,33 @@ fn open_of_a_blob_cut_short_in_its_header_is_exit_3() {
     }
 }
 
+/// `open` and `inspect` take the largest blob `seal` makes (0.10.0): the blob
+/// of a plaintext of `MAX_DATA_BYTES`, 86 bytes more than `seal` takes on
+/// stdin, is opened by the tool and reported by `inspect`.
+#[test]
+fn open_and_inspect_take_the_largest_blob_seal_makes() {
+    let key = key_file("largest", 3);
+    let k = key.to_str().unwrap();
+    let blob_len = krypto::MAX_DATA_BYTES + 86;
+    let plaintext: Vec<u8> = (0..krypto::MAX_DATA_BYTES)
+        .map(|i| (i % 251) as u8)
+        .collect();
+    let sealed = run(&[&["seal"][..], &flags(k)].concat(), &plaintext);
+    assert_eq!(sealed.code, 0, "seal: {}", sealed.stderr);
+    assert_eq!(sealed.stdout.len(), blob_len);
+    let opened = run(&[&["open"][..], &flags(k)].concat(), &sealed.stdout);
+    assert_eq!(opened.code, 0, "open: {}", opened.stderr);
+    assert!(opened.stdout == plaintext, "open gives another plaintext");
+    drop((plaintext, opened));
+    let inspected = run(&["inspect"], &sealed.stdout);
+    let report = text(&inspected);
+    assert_eq!(inspected.code, 0, "inspect: {}", inspected.stderr);
+    assert!(
+        report.starts_with("krypto blob") && report.contains(&format!("bytes       {blob_len}")),
+        "{report}"
+    );
+}
+
 /// `inspect` tells what krypto made without a key, and never shows a hash
 /// value; random bytes are only a length.
 #[test]
@@ -774,6 +801,26 @@ fn inspect_reads_crafted_files_right_or_says_invalid() {
         assert!(report.contains(holds), "no {holds}: {report}");
         assert_eq!(report.contains(TOO_DEEP), holds == TOO_DEEP, "{report}");
     }
+}
+
+/// `inspect` shows an iteration count as a number only where it fits in 64
+/// bits (0.10.0): in a PKCS#12 bundle whose private key's count is a nine-byte
+/// INTEGER, that count is too large to show, and the rest of the report is as
+/// for any bundle.
+#[test]
+fn inspect_shows_no_number_for_an_iteration_count_that_does_not_fit() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/inspect-built/bundle-key-iterations-9-bytes.p12");
+    let out = run(&["inspect"], &std::fs::read(path).unwrap());
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(
+        text(&out),
+        "PKCS#12 bundle (PFX)\n  \
+         integrity   HMAC with SHA-256, 2048 iterations\n  \
+         encryption  certificates: AES-256-CBC, key from PBKDF2 with HMAC-SHA256, 2048 \
+         iterations; private key: AES-256-CBC, key from PBKDF2 with HMAC-SHA256, iteration \
+         count too large to show"
+    );
 }
 
 /// `inspect` reads at most 4096 elements in one structure (0.9.0): at the
