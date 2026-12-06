@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Spec version:** 0.6 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.6 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each

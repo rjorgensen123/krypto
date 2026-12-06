@@ -1,6 +1,6 @@
 # SPEC-krypto — what krypto is, how it is built, and why
 
-**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This is the top document of krypto's specification. It says what krypto is for, the
 principles it is built on, how its parts fit together, why the main choices were made, and how

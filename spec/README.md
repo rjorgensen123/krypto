@@ -29,7 +29,8 @@ to understand a stored format; and **SPEC-answers** to know what an answer means
 | [SPEC-interfaces](SPEC-interfaces.md) | the library, the Python binding and the command-line tool |
 | [SPEC-hpke](SPEC-hpke.md) | HPKE (RFC 9180) base mode as a one-shot operation: the envelope to a public key, and the path to post-quantum KEMs (THREAT-MODEL §4.8) |
 
-SPEC-secretstore is settled. The other documents are still being worked through.
+Every document here is a draft: its wording is still being gone through and will be adjusted.
+Each names at its top the version of krypto it describes.
 
 ## How the documents fit together
 
@@ -44,7 +45,9 @@ them. THREAT-MODEL says what all of it is for, and where its promises stop.
 
 - **Versions.** A document's *spec version* is its own and changes with the design. It is not
   the version of krypto, nor a *format version*, which is a number inside stored data.
-  **Applies from** names the first version of krypto a document describes.
+  **Describes** names the version of krypto the text was last brought in line with, and
+  **Applies from** the first version of krypto a document describes. **Status** says how far
+  the text itself has come; `draft` means its wording is not settled.
 - **Frozen** means that stored data depends on it, so it does not change; a new need gets a
   new version beside the old. A **public contract**, such as a password preset, is relied on by
   name and not frozen, but changing it has consequences the specifying document states.

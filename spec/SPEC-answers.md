@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Spec version:** 0.4 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.4 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits

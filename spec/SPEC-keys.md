@@ -1,6 +1,6 @@
 # SPEC-keys — keys, key derivation, the master key's id, and passwords
 
-**Spec version:** 0.2 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.2 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies the keys krypto works with: what a master key must be, how working
 keys are derived from it, how a key generation is named, how a key is replaced, and how

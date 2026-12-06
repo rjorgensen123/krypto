@@ -1,6 +1,6 @@
 # SPEC-interfaces — the library, the Python binding and the command-line tool
 
-**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies the three ways into krypto: what they share, how far each reaches,
 where they differ, and why there are three.

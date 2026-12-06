@@ -58,6 +58,11 @@ a signature with Ed25519 or ECDSA P-256, copies of the private key were left on 
 stack is now overwritten after these nine functions, as it is after the other operations that use
 a key, and the agreed secret and a new ECDSA key are written straight into locked memory.
 
+### Changed — the specification files are marked as drafts *(2026-12-06)*
+
+Every file in `spec/` now says at its top that it is a draft and which version of krypto it
+describes. Their wording is still being gone through; what they specify is unchanged.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
