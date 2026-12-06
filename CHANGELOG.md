@@ -31,6 +31,10 @@ so a secret that is joined or cut does not pass through an ordinary buffer; `fil
 the caller's own limit. Python has the same two names, built on a `bytearray`, and there they protect
 no more than `from_vec` with a `bytearray` does.
 
+### Changed — README and Home name `SecretBuf::fill_with` *(2026-12-06)*
+
+`README.md` and `docs/Home.md` now say that a secret can be made in place in locked memory.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

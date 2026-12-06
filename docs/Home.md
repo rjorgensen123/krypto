@@ -31,7 +31,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 
 | | |
 |---|---|
-| **Hold a secret while the program runs** | locked memory, zeroed automatically, cannot be printed by accident |
+| **Hold a secret while the program runs** | locked memory, zeroed automatically, cannot be printed by accident; *(0.10.0)* a secret the program puts together itself can be made in place there (`SecretBuf::fill_with`) |
 | **Encrypt something for storage** | and detect with certainty if anyone changed it |
 | **Make many keys out of one** | one key per purpose, without storing several |
 | **A small encrypted store on disk** | secrets under names, like a keyring |

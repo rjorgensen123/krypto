@@ -107,7 +107,8 @@ fn main() -> Result<(), krypto::Error> {
 Secrets live in `SecretBuf`/`SecretString` (mlock'ed, zeroized, redacted `Debug`). They come in
 as a `Vec<u8>` or `String` only through `from_vec` and `from_string`, which zeroize the source, and
 otherwise never cross an API boundary as `String` or `Vec<u8>` — a rule enforced by
-the type system.
+the type system. A secret the program puts together itself can be made in place in locked memory
+with `SecretBuf::fill_with`, so it does not pass through an ordinary buffer on the way.
 
 From Python, the same API is **`krypto-py`** (`pip install krypto-py`, `import krypto_py`): every
 function, type, constant and module of the crate, with the same names, built from the same code — so
