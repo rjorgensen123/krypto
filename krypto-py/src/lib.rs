@@ -20,7 +20,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use pyo3::exceptions::{PyDeprecationWarning, PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyByteArray, PyBytes, PyModule};
+use pyo3::types::{PyByteArray, PyBytes, PyModule, PyString};
 use zeroize::Zeroizing;
 
 pyo3::create_exception!(
@@ -113,6 +113,36 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn array<const N: usize>(b: &[u8], what: &str) -> PyResult<[u8; N]> {
     b.try_into()
         .map_err(|_| FormatError::new_err(format!("{what} is {N} bytes, got {}", b.len())))
+}
+
+/// A Python `bytes` with a copy of `data`, for an answer whose size is not
+/// small and fixed. When Python cannot allocate it, Python's own exception
+/// (`MemoryError`) is returned, not a panic (0.10.0).
+fn bytes_for_python<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyBytes>> {
+    PyBytes::new_with(py, data.len(), |out| {
+        out.copy_from_slice(data);
+        Ok(())
+    })
+}
+
+/// A Python `str` with a copy of `text`, for an answer that can be large.
+/// When Python cannot allocate it, Python's own exception (`MemoryError`) is
+/// returned, not a panic (0.10.0).
+fn str_for_python<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyString>> {
+    PyString::from_bytes(py, text.as_bytes())
+}
+
+/// Refuses a secret of `len` bytes over `MAX_DATA_BYTES` with `FormatError`
+/// and the message krypto gives for one, so `from_vec` and `from_string`
+/// refuse before anything is copied (0.10.0).
+fn check_secret_len(len: usize) -> PyResult<()> {
+    if len > krypto::MAX_DATA_BYTES {
+        return Err(err(krypto::Error::Format(format!(
+            "secret is {len} bytes — max {}",
+            krypto::MAX_DATA_BYTES
+        ))));
+    }
+    Ok(())
 }
 
 // --------------------------------------------------------------------------- //
@@ -232,15 +262,19 @@ impl SecretBuf {
     /// Copies `v` into locked memory. A `bytearray` is zeroed afterwards, as
     /// Rust zeroizes the source; a `bytes` object cannot be, so it stays as
     /// Python keeps it. More than `MAX_DATA_BYTES` bytes is `FormatError`
-    /// (0.9.0).
+    /// (0.9.0), refused before anything is copied (0.10.0); a `bytearray` is
+    /// zeroed then too.
     #[staticmethod]
     fn from_vec(v: &Bound<'_, PyAny>) -> PyResult<Self> {
         let data = if let Ok(ba) = v.cast::<PyByteArray>() {
-            let data = ba.to_vec();
+            // Zeroed on both paths, also when the length is refused.
+            let data = check_secret_len(ba.len()).map(|()| ba.to_vec());
             zero_bytearray(ba);
-            data
+            data?
         } else if let Ok(b) = v.cast::<PyBytes>() {
-            b.as_bytes().to_vec()
+            let bytes = b.as_bytes();
+            check_secret_len(bytes.len())?;
+            bytes.to_vec()
         } else {
             return Err(PyTypeError::new_err("from_vec takes bytes or bytearray"));
         };
@@ -310,10 +344,12 @@ impl SecretBuf {
     }
 
     /// Calls `f` with the bytes and returns what `f` returns. `f` gets a
-    /// Python `bytes` copy, which is neither locked nor wiped.
+    /// Python `bytes` copy, which is neither locked nor wiped. When Python
+    /// cannot allocate that copy, Python's own exception comes through and
+    /// `f` is not called (0.10.0).
     fn expose(&self, py: Python<'_>, f: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let copy = self.with(|b| Ok(Zeroizing::new(b.expose(|s| s.to_vec()))))?;
-        Ok(f.call1((PyBytes::new(py, &copy),))?.unbind())
+        Ok(f.call1((bytes_for_python(py, &copy)?,))?.unbind())
     }
 
     fn __repr__(&self) -> String {
@@ -333,10 +369,13 @@ struct SecretString {
 #[pymethods]
 impl SecretString {
     /// Copies `s` into locked memory. The Python `str` stays as Python keeps it.
-    /// More than `MAX_DATA_BYTES` bytes is `FormatError` (0.9.0).
+    /// More than `MAX_DATA_BYTES` bytes is `FormatError` (0.9.0); the text is
+    /// borrowed from the `str` and its length in UTF-8 bytes compared before
+    /// it is copied (0.10.0).
     #[staticmethod]
-    fn from_string(s: String) -> PyResult<Self> {
-        krypto::SecretString::from_string(s)
+    fn from_string(s: &str) -> PyResult<Self> {
+        check_secret_len(s.len())?;
+        krypto::SecretString::from_string(s.to_owned())
             .map(|inner| Self { inner })
             .map_err(err)
     }
@@ -354,10 +393,13 @@ impl SecretString {
     }
 
     /// Calls `f` with the text and returns what `f` returns. `f` gets a Python
-    /// `str` copy, which is neither locked nor wiped.
+    /// `str` copy, which is neither locked nor wiped. When Python has no
+    /// memory for that copy, its own exception is raised and `f` is not called
+    /// (0.10.0).
     fn expose_str(&self, f: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let copy = Zeroizing::new(self.inner.expose_str(|s| s.to_string()));
-        Ok(f.call1((copy.as_str(),))?.unbind())
+        let text = str_for_python(f.py(), &copy)?;
+        Ok(f.call1((text,))?.unbind())
     }
 
     fn __repr__(&self) -> String {
@@ -470,7 +512,7 @@ fn seal<'py>(
     let kid = array::<16>(key_id, "key_id")?;
     let blob =
         plaintext.with(|pt| krypto::seal(&key.inner, &kid, pt, (*alg).into()).map_err(err))?;
-    Ok(PyBytes::new(py, &blob))
+    bytes_for_python(py, &blob)
 }
 
 #[pyfunction]
@@ -494,7 +536,7 @@ fn seal_with_aad<'py>(
     let kid = array::<16>(key_id, "key_id")?;
     let blob = plaintext
         .with(|pt| krypto::seal_with_aad(&key.inner, &kid, pt, (*alg).into(), aad).map_err(err))?;
-    Ok(PyBytes::new(py, &blob))
+    bytes_for_python(py, &blob)
 }
 
 /// `krypto::open_with_aad` (0.9.0) — a wrong or missing `aad` raises `AuthError`.
@@ -515,7 +557,7 @@ fn reseal<'py>(
 ) -> PyResult<Bound<'py, PyBytes>> {
     let kid = array::<16>(new_key_id, "new_key_id")?;
     let out = krypto::reseal(&old.inner, &new.inner, &kid, blob).map_err(err)?;
-    Ok(PyBytes::new(py, &out))
+    bytes_for_python(py, &out)
 }
 
 /// `krypto::reseal_with_aad` (0.9.0) — `old_aad` must match the blob, `new_aad`
@@ -533,7 +575,7 @@ fn reseal_with_aad<'py>(
     let kid = array::<16>(new_key_id, "new_key_id")?;
     let out = krypto::reseal_with_aad(&old.inner, &new.inner, &kid, blob, old_aad, new_aad)
         .map_err(err)?;
-    Ok(PyBytes::new(py, &out))
+    bytes_for_python(py, &out)
 }
 
 #[pyfunction]
@@ -724,7 +766,7 @@ fn sha256<'py>(py: Python<'py>, data: &[u8]) -> Bound<'py, PyBytes> {
 #[pyfunction]
 fn random_bytes<'py>(py: Python<'py>, len: usize) -> PyResult<Bound<'py, PyBytes>> {
     let b = krypto::random_bytes(len).map_err(err)?;
-    Ok(PyBytes::new(py, &b))
+    bytes_for_python(py, &b)
 }
 
 #[pyfunction]
@@ -734,7 +776,7 @@ fn random_bytes_with_limit<'py>(
     limit: usize,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let b = krypto::random_bytes_with_limit(len, limit).map_err(err)?;
-    Ok(PyBytes::new(py, &b))
+    bytes_for_python(py, &b)
 }
 
 /// Hardens the calling process, as in Rust.
@@ -1053,13 +1095,16 @@ fn hpke_kem_public<'py>(
 }
 
 #[pyfunction]
-fn hpke_seal(
+fn hpke_seal<'py>(
+    py: Python<'py>,
     recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
     plaintext: &SecretBuf,
-) -> PyResult<Vec<u8>> {
-    plaintext.with(|pt| krypto::hpke::hpke_seal(recipient_public, info, aad, pt).map_err(err))
+) -> PyResult<Bound<'py, PyBytes>> {
+    let envelope = plaintext
+        .with(|pt| krypto::hpke::hpke_seal(recipient_public, info, aad, pt).map_err(err))?;
+    bytes_for_python(py, &envelope)
 }
 
 #[pyfunction]
@@ -1077,15 +1122,16 @@ fn hpke_open(
 }
 
 #[pyfunction]
-fn hpke_seal_with(
+fn hpke_seal_with<'py>(
+    py: Python<'py>,
     kem: &Kem,
     aead: &Aead,
     recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
     plaintext: &SecretBuf,
-) -> PyResult<Vec<u8>> {
-    plaintext.with(|pt| {
+) -> PyResult<Bound<'py, PyBytes>> {
+    let envelope = plaintext.with(|pt| {
         krypto::hpke::hpke_seal_with(
             (*kem).into(),
             (*aead).into(),
@@ -1095,7 +1141,8 @@ fn hpke_seal_with(
             pt,
         )
         .map_err(err)
-    })
+    })?;
+    bytes_for_python(py, &envelope)
 }
 
 #[pyfunction]
@@ -1115,16 +1162,18 @@ fn hpke_open_with(
 }
 
 #[pyfunction]
-fn hpke_upgrade(
+fn hpke_upgrade<'py>(
+    py: Python<'py>,
     old_recipient_secret: &SecretBuf,
     new_recipient_public: &[u8],
     info: &[u8],
     aad: &[u8],
     envelope: &[u8],
-) -> PyResult<Vec<u8>> {
-    old_recipient_secret.with(|s| {
+) -> PyResult<Bound<'py, PyBytes>> {
+    let upgraded = old_recipient_secret.with(|s| {
         krypto::hpke::hpke_upgrade(s, new_recipient_public, info, aad, envelope).map_err(err)
-    })
+    })?;
+    bytes_for_python(py, &upgraded)
 }
 
 // --------------------------------------------------------------------------- //
@@ -1132,41 +1181,47 @@ fn hpke_upgrade(
 // --------------------------------------------------------------------------- //
 
 /// `krypto::hex::encode`: raises `FormatError` over `MAX_DATA_BYTES`, and
-/// `HardeningError` when the output cannot be reserved (0.9.0).
+/// `HardeningError` when the output cannot be reserved (0.9.0); Python's own
+/// exception when Python cannot allocate the `str` (0.10.0).
 #[pyfunction(name = "encode")]
-fn hex_encode(bytes: &[u8]) -> PyResult<String> {
-    krypto::hex::encode(bytes).map_err(err)
+fn hex_encode<'py>(py: Python<'py>, bytes: &[u8]) -> PyResult<Bound<'py, PyString>> {
+    let text = krypto::hex::encode(bytes).map_err(err)?;
+    str_for_python(py, &text)
 }
 
 #[pyfunction(name = "decode")]
 fn hex_decode<'py>(py: Python<'py>, s: &str) -> PyResult<Bound<'py, PyBytes>> {
     let b = krypto::hex::decode(s).map_err(err)?;
-    Ok(PyBytes::new(py, &b))
+    bytes_for_python(py, &b)
 }
 
 /// `krypto::base64::encode`: raises `FormatError` over `MAX_DATA_BYTES`, and
-/// `HardeningError` when the output cannot be reserved (0.9.0).
+/// `HardeningError` when the output cannot be reserved (0.9.0); Python's own
+/// exception when Python cannot allocate the `str` (0.10.0).
 #[pyfunction(name = "encode")]
-fn b64_encode(bytes: &[u8]) -> PyResult<String> {
-    krypto::base64::encode(bytes).map_err(err)
+fn b64_encode<'py>(py: Python<'py>, bytes: &[u8]) -> PyResult<Bound<'py, PyString>> {
+    let text = krypto::base64::encode(bytes).map_err(err)?;
+    str_for_python(py, &text)
 }
 
-/// `krypto::base64::encode_nopad`: raises as `encode` does (0.9.0).
+/// `krypto::base64::encode_nopad`: raises as `encode` does (0.9.0); Python's
+/// own exception when Python cannot allocate the `str` (0.10.0).
 #[pyfunction(name = "encode_nopad")]
-fn b64_encode_nopad(bytes: &[u8]) -> PyResult<String> {
-    krypto::base64::encode_nopad(bytes).map_err(err)
+fn b64_encode_nopad<'py>(py: Python<'py>, bytes: &[u8]) -> PyResult<Bound<'py, PyString>> {
+    let text = krypto::base64::encode_nopad(bytes).map_err(err)?;
+    str_for_python(py, &text)
 }
 
 #[pyfunction(name = "decode")]
 fn b64_decode<'py>(py: Python<'py>, s: &str) -> PyResult<Bound<'py, PyBytes>> {
     let b = krypto::base64::decode(s).map_err(err)?;
-    Ok(PyBytes::new(py, &b))
+    bytes_for_python(py, &b)
 }
 
 #[pyfunction(name = "decode_nopad")]
 fn b64_decode_nopad<'py>(py: Python<'py>, s: &str) -> PyResult<Bound<'py, PyBytes>> {
     let b = krypto::base64::decode_nopad(s).map_err(err)?;
-    Ok(PyBytes::new(py, &b))
+    bytes_for_python(py, &b)
 }
 
 // --------------------------------------------------------------------------- //

@@ -168,6 +168,48 @@ def test_fill_with_is_capped_before_fill_is_called():
     assert len(k.SecretBuf.fill_with_limit(4, 4, calls.append)) == 4 and len(calls) == 1
 
 
+def peak_growth_of_a_refused_call(make, call, after=""):
+    """By how many bytes the peak memory of a fresh Python process grows across
+    `call(value)`, where `make` builds `value` and the call must refuse it with
+    `FormatError`; `after` runs in that process once the call is done. A fresh
+    process, so that no earlier peak of the test run hides the growth."""
+    code = ("import resource, sys, krypto_py as k\n"
+            f"value = {make}\n"
+            "before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss\n"
+            "try:\n"
+            f"    {call}(value)\n"
+            "    sys.exit('the call took more than MAX_DATA_BYTES')\n"
+            "except k.FormatError:\n"
+            "    pass\n"
+            "grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before\n"
+            f"{after}\n"
+            "print(grown * 1024)  # ru_maxrss is in KiB on Linux\n")
+    run = subprocess.run([sys.executable, "-I", "-c", code], check=True, stdout=subprocess.PIPE, text=True)
+    return int(run.stdout)
+
+
+def test_from_vec_refuses_bytes_over_the_limit_before_copying_them():
+    """`SecretBuf.from_vec` compares the length of `bytes` with `MAX_DATA_BYTES`
+    before it copies them (0.10.0): over the limit, the peak memory grows by far
+    less than the input."""
+    grown = peak_growth_of_a_refused_call("b'\\x01' * (k.MAX_DATA_BYTES + 1)", "k.SecretBuf.from_vec")
+    assert grown < k.MAX_DATA_BYTES / 4, f"the peak grew by {grown} bytes"
+
+
+def test_from_vec_refuses_a_bytearray_over_the_limit_before_copying_it_and_zeroes_it():
+    """The same for a `bytearray` (0.10.0), which is zeroed then too."""
+    grown = peak_growth_of_a_refused_call("bytearray(b'\\x01') * (k.MAX_DATA_BYTES + 1)", "k.SecretBuf.from_vec",
+                                          after="assert value.count(0) == len(value), 'the bytearray was not zeroed'")
+    assert grown < k.MAX_DATA_BYTES / 4, f"the peak grew by {grown} bytes"
+
+
+def test_from_string_refuses_a_str_over_the_limit_before_copying_it():
+    """`SecretString.from_string` compares the length in UTF-8 bytes with
+    `MAX_DATA_BYTES` before it copies the text (0.10.0)."""
+    grown = peak_growth_of_a_refused_call("'p' * (k.MAX_DATA_BYTES + 1)", "k.SecretString.from_string")
+    assert grown < k.MAX_DATA_BYTES / 4, f"the peak grew by {grown} bytes"
+
+
 # --------------------------------------------------------------------------- #
 # Keys, AEAD
 # --------------------------------------------------------------------------- #

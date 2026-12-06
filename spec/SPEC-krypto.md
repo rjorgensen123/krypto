@@ -259,7 +259,7 @@ in THREAT-MODEL.
 
 - **Linux on x86_64,** where it is built and tested and makes its promises. Elsewhere the
   exceptions under "Fail closed" apply.
-- **A Linux kernel with the calls krypto uses:** random bytes from Linux 3.17, closing
+- **A Linux kernel, and a C library, with the calls krypto uses:** random bytes from Linux 3.17, closing
   inherited descriptors from Linux 5.9 with glibc 2.34. Where the first is unavailable or blocked, krypto reads
   the random device (SPEC-primitives).
 - **Room to lock memory.** Each secret takes at least one page while it lives; the limit is

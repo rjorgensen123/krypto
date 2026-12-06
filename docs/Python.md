@@ -69,7 +69,9 @@ The secret itself lives in Rust's locked memory, as in Rust. Three things are Py
 Printing gives `SecretBuf([REDACTED], len=32)`. The locked-memory limit counts in the Python
 process: [Secrets in memory](Usage.md#secrets-in-memory). *(0.9.0)* `from_vec` and `from_string`
 take at most `krypto.MAX_DATA_BYTES` (64 MiB); more raises `FormatError`, and a `bytearray` is
-zeroed then too.
+zeroed then too. *(0.10.0)* The length (of a `str`, in UTF-8 bytes) is compared with the limit
+before krypto copies anything. For a `str` with characters outside ASCII, Python first makes its
+UTF-8 form, inside the `str` object, to give that length.
 
 *(0.10.0)* A secret you put together yourself, here two joined into one:
 
@@ -471,6 +473,12 @@ except krypto.Error:
 Besides these, using a consumed object (after `MasterKey.from_bytes`, `rotate` or `upgrade`, also
 when the operation itself failed) is a `ValueError`; an argument of the wrong type is rejected with
 `TypeError` before anything is consumed. None of the messages carry key material or plaintext.
+
+*(0.10.0)* When Python has no memory for the `bytes` or `str` of the answer, `SecretBuf.expose`
+and `SecretString.expose_str` (before your function is called), `seal`, `seal_with_aad`, `reseal`, `reseal_with_aad`,
+`random_bytes`, `random_bytes_with_limit`, `hpke.hpke_seal`, `hpke.hpke_seal_with`,
+`hpke.hpke_upgrade`, `hex.encode`, `hex.decode`, `base64.encode`, `base64.encode_nopad`,
+`base64.decode` and `base64.decode_nopad` raise Python's own exception, `MemoryError`.
 
 A panic in the Rust code surfaces as `pyo3_runtime.PanicException`. It derives from
 `BaseException`, not `Exception`, so neither `except krypto.Error` nor `except Exception` catches it.

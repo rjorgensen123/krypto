@@ -14,8 +14,9 @@ function has, or passed them as 32-bit integers. Both now pass all five, the las
 
 ### Fixed — `drop_filesystem`: a listing that fails is a read error *(2026-12-06)*
 
-An error while the directory was listed was answered as "is not empty". It is now answered with
-the system's error, as `Io` from the check before the root changes. The documents also say that
+An error while the directory was listed was answered as "is not empty". It now carries the
+system's error: `Io` from the first check, and `Hardening` with the read error from the check
+made inside the directory. The documents also say that
 `close_inherited_fds` needs glibc 2.34 beside Linux 5.9, README names `cargo deny check`, and
 `DEVELOPMENT.md` says which tests are skipped when they run as root.
 
@@ -30,6 +31,12 @@ password. It now answers `Format`, before Argon2 runs, and krypto checks the len
 
 A security audit by Gemini, made on 0.9.1 before its release, is added to the list of reviews.
 The fixes in this section come from it.
+
+### Fixed — krypto-py: the limit is checked before a secret is copied *(2026-12-06)*
+
+`SecretBuf.from_vec` and `SecretString.from_string` copied the whole input before the limit of
+64 MiB was checked. They now compare the length first. Where an answer can be large, a call now
+raises Python's `MemoryError` when Python has no memory for it; it raised `PanicException` before.
 
 ## [0.10.0-rc3] — 2026-12-06
 
