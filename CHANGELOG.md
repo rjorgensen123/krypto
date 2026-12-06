@@ -4,7 +4,14 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0-rc3]
+## [0.10.0-rc3] — 2026-12-06
+
+*A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
+`hpke::hpke_kem_public` gives the public key of an HPKE private key, so the private key can be stored
+alone, and `SecretBuf::fill_with` makes a secret in place in locked memory, with an upper bound.
+Python has both; there `fill_with` protects no more than `SecretBuf.from_vec` with a `bytearray`
+does. The specification now says that an old signing key may vouch for a new hybrid key during the
+move.*
 
 ### Changed — the specification: an old key may vouch for a new hybrid key *(2026-12-06)*
 
