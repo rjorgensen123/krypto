@@ -26,6 +26,11 @@ password. It now answers `Format`, before Argon2 runs, and krypto checks the len
 (8 to 48 bytes) and of the hash (10 to 64 bytes) itself. ⚠ A caller that tells `Auth` from
 `Format` gets the new answer for such a string.
 
+### Changed — `docs/Reviews.md` lists a security audit of 2026-11-21 *(2026-12-06)*
+
+A security audit by Gemini, made on 0.9.1 before its release, is added to the list of reviews.
+The fixes in this section come from it.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
