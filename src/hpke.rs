@@ -68,7 +68,9 @@ use zeroize::{Zeroize, Zeroizing};
 
 use crate::aead::MAX_AAD_BYTES;
 use crate::error::Error;
-use crate::exchange::{x25519_keypair, x25519_public, x25519_shared, X25519_KEY_LEN};
+use crate::exchange::{
+    x25519_keypair_unscrubbed, x25519_public_unscrubbed, x25519_shared_unscrubbed, X25519_KEY_LEN,
+};
 use crate::kdf::MAX_DERIVE_INPUT_BYTES;
 use crate::secret::SecretBuf;
 use crate::util::{check_data_len, fill_random, MAX_DATA_BYTES};
@@ -444,7 +446,7 @@ fn new_keypair(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error> {
             xwing_keypair_from_seed(&seed)
         }
         Kem::X25519 => {
-            let (secret, public) = x25519_keypair()?;
+            let (secret, public) = x25519_keypair_unscrubbed()?;
             Ok((secret, public.to_vec()))
         }
     }
@@ -523,7 +525,7 @@ fn public_key_of(kem: Kem, recipient_secret: &SecretBuf) -> Result<Vec<u8>, Erro
             let dk = DecapsulationKeyRejectNonContrib::from(*seed);
             Ok(dk.encapsulation_key().to_bytes().to_vec())
         }
-        Kem::X25519 => Ok(x25519_public(recipient_secret)?.to_vec()),
+        Kem::X25519 => Ok(x25519_public_unscrubbed(recipient_secret)?.to_vec()),
     }
 }
 
@@ -931,8 +933,8 @@ fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf)
             Ok((ct.to_vec(), shared))
         }
         Kem::X25519 => {
-            let (eph_secret, enc) = x25519_keypair()?;
-            let dh = x25519_shared(&eph_secret, recipient_public)?;
+            let (eph_secret, enc) = x25519_keypair_unscrubbed()?;
+            let dh = x25519_shared_unscrubbed(&eph_secret, recipient_public)?;
             let shared = dhkem_shared_secret(&dh, &enc, recipient_public)?;
             Ok((enc.to_vec(), shared))
         }
@@ -1010,8 +1012,8 @@ fn check_recipient_public(kem: Kem, public: &[u8]) -> Result<(), PublicKeyFault>
         }
         Kem::X25519 => public,
     };
-    let (throwaway, _) = x25519_keypair().map_err(PublicKeyFault::Unchecked)?;
-    match x25519_shared(&throwaway, x25519_part) {
+    let (throwaway, _) = x25519_keypair_unscrubbed().map_err(PublicKeyFault::Unchecked)?;
+    match x25519_shared_unscrubbed(&throwaway, x25519_part) {
         Ok(_) => Ok(()),
         Err(Error::Auth) => Err(PublicKeyFault::NonContributory),
         Err(e) => Err(PublicKeyFault::Unchecked(e)),
@@ -1051,8 +1053,8 @@ fn decapsulate(kem: Kem, recipient_secret: &SecretBuf, enc: &[u8]) -> Result<Sec
             SecretBuf::from_vec(ss.to_vec())
         }
         Kem::X25519 => {
-            let pk_r = x25519_public(recipient_secret)?;
-            let dh = x25519_shared(recipient_secret, enc)?;
+            let pk_r = x25519_public_unscrubbed(recipient_secret)?;
+            let dh = x25519_shared_unscrubbed(recipient_secret, enc)?;
             dhkem_shared_secret(&dh, enc, &pk_r)
         }
     }
@@ -1196,7 +1198,9 @@ fn key_schedule_for_suite_id(
 /// most about 10.4 KiB and 31.1 KiB. The size adds some to spare. The
 /// HKDF/HMAC state of the dependencies and the AEAD key copies live in the
 /// helpers' frames, so the helpers are `#[inline(never)]` and the overwrite
-/// reaches them. It is a measure, not a guarantee.
+/// reaches them. The helpers call the X25519 functions of
+/// [`crate::exchange`] that leave out their own overwrite, so this one covers
+/// their work too (0.10.0). It is a measure, not a guarantee.
 #[cfg(not(debug_assertions))]
 const HPKE_SCRUB_BYTES: usize = 56 * 1024;
 #[cfg(debug_assertions)]
@@ -1342,6 +1346,7 @@ mod lists {
 #[cfg(test)]
 mod envelope {
     use super::*;
+    use crate::exchange::x25519_keypair;
 
     /// The whole header is in the associated data: an envelope whose AEAD was
     /// given the caller's `aad` alone does not open, while the same parts

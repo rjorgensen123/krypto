@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Spec version:** 0.5 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.6 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -107,18 +107,21 @@ sealing ends.
 
 **Wiping in the implementations** is turned on where an implementation offers it: the two
 ciphers other than AEGIS-256, the keyed hash and SHA-256 wipe the keys and state their objects
-hold, and the implementations of X-Wing and ML-DSA wipe the private key their key objects hold
-when these are dropped. AEGIS-256 offers none, and the password function wipes only its first
+hold, and the implementations of X-Wing, ML-DSA, X25519, Ed25519 and ECDSA wipe the private key
+their key objects hold when these are dropped; the X25519 one also wipes the agreed secret it
+hands out. AEGIS-256 offers none, and the password function wipes only its first
 and last hash.
 
 **The stack is overwritten** after sealing, opening, deriving a key, computing a keyed hash,
 and hashing or checking a password or deriving a key from one; after making an HPKE key pair,
 giving the public key of an HPKE private key, and sealing, opening or upgrading an HPKE
 envelope; and after the three operations of the hybrid signature that use the private key:
-making a key pair, giving the public key of a private key, and signing. This is a measure, not
-a guarantee: the amount overwritten was measured on Linux on x86_64, and another compiler,
-build or processor may leave copies beyond it. Signing with Ed25519 or ECDSA and key agreement
-are not followed by an overwrite.
+making a key pair, giving the public key of a private key, and signing; and after the
+operations of key agreement and of signing with Ed25519 or ECDSA that use a private key: making
+a key pair, giving the public key of a private key, agreeing on a secret, and signing. Verifying
+a signature uses no secret and is not followed by an overwrite. This is a measure, not a
+guarantee: the amount overwritten was measured on Linux on x86_64, and another compiler, build
+or processor may leave copies beyond it.
 
 **The working memory of the password function** is 64 to 320 MiB of ordinary memory per call,
 not locked and not kept out of dumps. When a key is derived from a password, krypto holds that
@@ -215,3 +218,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | 0.3 | 2026-12-06 | Giving the public key of an HPKE private key: where the key is meanwhile, and the stack overwrite after it |
 | 0.4 | 2026-12-06 | A secret made in place by the caller |
 | 0.5 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |
+| 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA |

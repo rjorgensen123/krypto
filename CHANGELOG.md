@@ -51,6 +51,13 @@ line, and it reports the armored form the same way.
 `inspect` showed an iteration count of more than 64 bits as another number; it now says that the
 count is too large to show.
 
+### Fixed — the stack is overwritten after key agreement and after signing with Ed25519 or ECDSA *(2026-12-06)*
+
+After `x25519_keypair`, `x25519_public` and `x25519_shared`, and after a key pair, a public key and
+a signature with Ed25519 or ECDSA P-256, copies of the private key were left on the stack. The
+stack is now overwritten after these nine functions, as it is after the other operations that use
+a key, and the agreed secret and a new ECDSA key are written straight into locked memory.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

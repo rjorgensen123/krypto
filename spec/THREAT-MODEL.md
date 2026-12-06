@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Spec version:** 0.5 (2026-12-06) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.6 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each
@@ -153,8 +153,7 @@ What remains with the caller:
   and an X25519 secret in ordinary memory, wiped when dropped, with the stack overwritten
   afterwards (SPEC-memory).
 - **The stack is overwritten** after the operations SPEC-memory names: a measure, not a
-  guarantee, sized on the supported platform, and not done after signing with Ed25519 or
-  ECDSA, or after key agreement.
+  guarantee, sized on the supported platform.
 
 What is not covered: copies the caller makes; in Python, the interpreter's copies; registers
 and suspend-to-disk images; a forked child, whose copies of locked pages are not locked; the
@@ -339,3 +338,4 @@ Outside krypto:
 | 0.3 | 2026-12-05 | The hybrid signature: what it promises, the path for signatures (section 4.8) and what is where in memory; Ed25519 and ECDSA P-256 on the way out |
 | 0.4 | 2026-12-06 | Where an X-Wing private key is while its public key is given |
 | 0.5 | 2026-12-06 | A secret the caller makes in place among what goes straight into protected memory |
+| 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA too |

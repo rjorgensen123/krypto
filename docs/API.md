@@ -120,12 +120,14 @@ wiped, but not excluded from core dumps, and no error says so.
 
 Derived keys, the key of `password::derive_key`, the bytes of `SecretBuf::random` and *(0.10.0)*
 what `fill` writes in `SecretBuf::fill_with` and `fill_with_limit` are written straight into
-locked memory. Four secrets are made in an ordinary buffer first, copied into locked
-memory, and the buffer is wiped: the plaintext of `open` (and of `SecretStore::get`), the shared
-secret of `x25519_shared`, the private key of `ecdsa_p256_keypair`, and the key
+locked memory. Two secrets are made in an ordinary buffer first, copied into locked
+memory, and the buffer is wiped: the plaintext of `open` (and of `SecretStore::get`), and the key
 `MasterKey::from_secret_file` reads. *(0.10.0)* The same holds for the plaintext an HPKE
 envelope is opened to (`hpke_open`, `hpke_open_with`, `hpke_upgrade`) and for the X-Wing private
-key of a new key pair. *(0.10.0)* When an envelope is opened or upgraded with an X-Wing private
+key of a new key pair. *(0.10.0)* The shared secret of `x25519_shared` and the PKCS#8 private key
+of `ecdsa_p256_keypair` are made by their library in a value of its own, which the library wipes
+when it is dropped, and krypto copies them from there straight into locked memory. *(0.10.0)*
+When an envelope is opened or upgraded with an X-Wing private
 key, or `hpke_kem_public` gives the public key of one, the 32-byte key is copied out of locked
 memory onto the stack, and X-Wing expands it into the ML-KEM decapsulation key and an X25519
 secret in ordinary memory; X-Wing wipes these when they are dropped, and the stack is
@@ -211,14 +213,28 @@ optimised build and about 515 KiB in a debug build, as measured on x86-64 Linux,
 that calls them needs a little more: measured there, they run on a thread with a stack of
 320 KiB in an optimised build and 576 KiB in a debug build, and not on one of 290 KiB or
 515 KiB. The HPKE operations, with their overwrite, run on a thread with a stack of 96 KiB in an
-optimised build and 192 KiB in a debug build. A thread whose stack is too small ends the whole
+optimised build and 192 KiB in a debug build. *(0.10.0)* The curve arithmetic of X25519, Ed25519
+and ECDSA P-256 leaves copies of the private key in the same way, and krypto overwrites the stack
+after `exchange::x25519_keypair`, `x25519_public` and `x25519_shared`, `sign::ed25519_keypair`,
+`ed25519_public` and `ed25519_sign`, and `ecdsa_p256_keypair`, `ecdsa_p256_public` and
+`ecdsa_p256_sign` too; verifying a signature uses no secret and is not followed by an overwrite.
+With their overwrite, the X25519 functions run on a thread with a stack of 24 KiB, the smallest a
+thread was given there, in both builds; the Ed25519 functions on one of 24 KiB in an optimised
+build and 32 KiB in a debug build; and the ECDSA P-256 functions on one of 36 KiB and 123 KiB.
+Most of what ECDSA P-256 needs is for its first operation in a process, which builds a table of
+multiples of the base point on the stack. A thread whose stack is too small ends the whole
 process with a stack overflow, which is not an error krypto can return.
 
 Where a library has a `zeroize` feature, krypto turns it on, so its types wipe what they hold when
 they are dropped: AES-256-GCM, XChaCha20-Poly1305 (except the Poly1305 state it makes for each
 message), HMAC and SHA-256, and *(0.10.0)* for X-Wing and ML-DSA the types that hold a private
-key. AEGIS-256 and HKDF have no such feature: for AEGIS-256 only the
-overwrite removes its copy of the key, and HKDF's state is an HMAC over SHA-256, which is wiped.
+key. For X25519 and Ed25519 the feature is among the library's default features, which krypto
+keeps, so the private key of X25519 and its shared secret, and the seed of Ed25519 and the key
+expanded from it, are wiped when they are dropped. The ECDSA P-256 library has no such feature:
+it always wipes the private key its types hold when they are dropped, and the PKCS#8 encoding of
+a new key comes in a buffer that is wiped when it is dropped. AEGIS-256 and HKDF have no such
+feature: for AEGIS-256 only the overwrite removes its copy of the key, and HKDF's state is an HMAC
+over SHA-256, which is wiped.
 Argon2 wipes only its initial and final hash. Its working memory, 64 to 320 MiB per call, is
 ordinary memory: not locked and not excluded from core dumps. `password::derive_key` *(0.9.0)*
 holds that memory itself and overwrites it with zeros before releasing it. In `password::hash` and
@@ -226,8 +242,7 @@ holds that memory itself and overwrites it with zeros before releasing it. In `p
 can be read from the machine's memory until it is reused.
 
 This is a measure, not a guarantee. What is left on the stack depends on the compiler, the build
-and the platform, and how much is overwritten was set from measurements on x86-64 Linux. Signing
-with Ed25519 or ECDSA and key exchange are not covered by the overwrite.
+and the platform, and how much is overwritten was set from measurements on x86-64 Linux.
 
 ---
 

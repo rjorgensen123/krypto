@@ -76,6 +76,20 @@ fn check_len(what: &str, len: usize, max: usize) -> Result<(), Error> {
     Ok(())
 }
 
+/// How much of the stack below [`ed25519_public`] and [`ed25519_sign`] is
+/// overwritten after their work on the seed (0.10.0). The curve arithmetic and
+/// SHA-512 leave copies of the seed, and of the key expanded from it, in the
+/// stack frames they used. Measured below the caller of the three functions
+/// that use the seed, without the overwrite, they used at most about 3.2 KiB
+/// in an optimised build and 13.5 KiB in a debug build. The size adds some to
+/// spare. The work runs in `ed25519_public_key` and `ed25519_signature_of`,
+/// below the caller, so the overwrite reaches it. It is a measure, not a
+/// guarantee.
+#[cfg(not(debug_assertions))]
+const ED25519_SCRUB_BYTES: usize = 8 * 1024;
+#[cfg(debug_assertions)]
+const ED25519_SCRUB_BYTES: usize = 24 * 1024;
+
 fn ed25519_signing_key(seed: &SecretBuf) -> Result<ed25519_dalek::SigningKey, Error> {
     seed.expose(|b| {
         let arr: &[u8; ED25519_SEED_LEN] = b.try_into().map_err(|_| {
@@ -92,6 +106,9 @@ fn ed25519_signing_key(seed: &SecretBuf) -> Result<ed25519_dalek::SigningKey, Er
 ///
 /// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
 /// [`mldsa65_ed25519_keypair`].
+///
+/// The public key is computed by [`ed25519_public`], and the stack is
+/// overwritten after it (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
@@ -108,11 +125,25 @@ pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error>
 ///
 /// Ed25519 used alone is on the way out (0.10.0); use the hybrid,
 /// [`mldsa65_ed25519_public`].
+///
+/// The stack below this function is overwritten afterwards, on success and on
+/// failure (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
 )]
 pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error> {
+    let res = ed25519_public_key(seed);
+    // The frames below held copies of the seed and of the key expanded from
+    // it.
+    crate::secret::scrub_stack::<ED25519_SCRUB_BYTES>();
+    res
+}
+
+/// The public key of an Ed25519 seed. Kept out of line, so the caller's
+/// `scrub_stack` reaches this frame and the library's work.
+#[inline(never)]
+fn ed25519_public_key(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error> {
     let key = ed25519_signing_key(seed)?;
     Ok(key.verifying_key().to_bytes())
 }
@@ -123,14 +154,27 @@ pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Erro
 /// [`mldsa65_ed25519_sign`].
 ///
 /// `message` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
-/// refused before anything else (0.9.0).
+/// refused before anything else (0.9.0). Once signing has run, the stack
+/// below this function is overwritten, on success and on failure (0.10.0);
+/// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
 )]
 pub fn ed25519_sign(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error> {
-    use ed25519_dalek::Signer;
     check_data_len("message", message.len())?;
+    let res = ed25519_signature_of(seed, message);
+    // The frames below held copies of the seed, of the key expanded from it
+    // and of the nonce.
+    crate::secret::scrub_stack::<ED25519_SCRUB_BYTES>();
+    res
+}
+
+/// The Ed25519 signature of `message` under `seed`. Kept out of line, so the
+/// caller's `scrub_stack` reaches this frame and the library's work.
+#[inline(never)]
+fn ed25519_signature_of(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error> {
+    use ed25519_dalek::Signer;
     let key = ed25519_signing_key(seed)?;
     Ok(key.sign(message).to_bytes())
 }
@@ -225,6 +269,23 @@ pub fn ed25519_verify_relaxed(
 // ECDSA P-256
 // --------------------------------------------------------------------------- //
 
+/// How much of the stack below [`ecdsa_p256_keypair`], [`ecdsa_p256_public`]
+/// and [`ecdsa_p256_sign`] is overwritten after their work on the private key
+/// (0.10.0). The curve arithmetic and the PKCS#8 parser leave copies of the
+/// private scalar, and of the values made from it, in the stack frames they
+/// used. Measured below the caller of the three functions, without the
+/// overwrite, they used at most about 4.1 KiB in an optimised build and
+/// 17.7 KiB in a debug build. The size adds some to spare. The first P-256
+/// operation in a process also builds a table of multiples of the base point
+/// on the stack, which goes deeper, about 29.5 KiB and 116.1 KiB; the table is
+/// public, and the overwrite is not sized to reach it. The work runs in
+/// `new_p256_keypair`, `p256_public_key` and `p256_signature`, below the
+/// caller, so the overwrite reaches it. It is a measure, not a guarantee.
+#[cfg(not(debug_assertions))]
+const ECDSA_P256_SCRUB_BYTES: usize = 8 * 1024;
+#[cfg(debug_assertions)]
+const ECDSA_P256_SCRUB_BYTES: usize = 32 * 1024;
+
 /// Parses a PKCS#8 P-256 private key. One longer than
 /// [`MAX_ECDSA_P256_PKCS8_BYTES`] is `Error::Format`, before the parser is
 /// called (0.9.0).
@@ -242,11 +303,28 @@ fn p256_signing_key(pkcs8: &SecretBuf) -> Result<p256::ecdsa::SigningKey, Error>
 ///
 /// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
 /// [`mldsa65_ed25519_keypair`].
+///
+/// The PKCS#8 encoding is copied from the library's value, which wipes it
+/// when dropped, straight into locked memory, and the stack below this
+/// function is overwritten afterwards, on success and on failure (0.10.0);
+/// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
 )]
 pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
+    let res = new_p256_keypair();
+    // The frames below held copies of the private scalar, its PKCS#8 encoding
+    // and the values made from them.
+    crate::secret::scrub_stack::<ECDSA_P256_SCRUB_BYTES>();
+    res
+}
+
+/// A new P-256 key pair: the PKCS#8 private key and the uncompressed SEC1
+/// public point. Kept out of line, so the caller's `scrub_stack` reaches this
+/// frame and the library's work.
+#[inline(never)]
+fn new_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
     use p256::pkcs8::EncodePrivateKey;
     // Draw scalars until one is a valid key (rejection sampling; a miss is
     // astronomically unlikely, the loop exists for correctness).
@@ -260,7 +338,11 @@ pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
     let doc = key
         .to_pkcs8_der()
         .map_err(|_| Error::Hardening("PKCS#8 encoding failed".into()))?;
-    let private = SecretBuf::from_vec(doc.as_bytes().to_vec())?;
+    let der = doc.as_bytes();
+    let private = SecretBuf::fill_with(der.len(), |out| {
+        out.copy_from_slice(der);
+        Ok(())
+    })?;
     let public = ecdsa_public_from_key(&key);
     Ok((private, public))
 }
@@ -278,12 +360,25 @@ fn ecdsa_public_from_key(key: &p256::ecdsa::SigningKey) -> Vec<u8> {
 /// [`mldsa65_ed25519_public`].
 ///
 /// `pkcs8` is at most [`MAX_ECDSA_P256_PKCS8_BYTES`]; a longer one is
-/// `Error::Format`, refused before it is parsed (0.9.0).
+/// `Error::Format`, refused before it is parsed (0.9.0). The stack below this
+/// function is overwritten afterwards, on success and on failure (0.10.0);
+/// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
 )]
 pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
+    let res = p256_public_key(pkcs8);
+    // The frames below held copies of the private scalar and the values made
+    // from it.
+    crate::secret::scrub_stack::<ECDSA_P256_SCRUB_BYTES>();
+    res
+}
+
+/// The public point of a PKCS#8 private key. Kept out of line, so the
+/// caller's `scrub_stack` reaches this frame and the library's work.
+#[inline(never)]
+fn p256_public_key(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
     Ok(ecdsa_public_from_key(&p256_signing_key(pkcs8)?))
 }
 
@@ -296,14 +391,28 @@ pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
 ///
 /// `message` is at most [`crate::MAX_DATA_BYTES`] and `pkcs8` at most
 /// [`MAX_ECDSA_P256_PKCS8_BYTES`]; a longer one is `Error::Format`, checked in
-/// that order, before the key is parsed (0.9.0).
+/// that order, before the key is parsed (0.9.0). Once signing has run, the
+/// stack below this function is overwritten, on success and on failure
+/// (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
     note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
 )]
 pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
-    use p256::ecdsa::signature::Signer;
     check_data_len("message", message.len())?;
+    let res = p256_signature(pkcs8, message);
+    // The frames below held copies of the private scalar, of the nonce and of
+    // the values made from them.
+    crate::secret::scrub_stack::<ECDSA_P256_SCRUB_BYTES>();
+    res
+}
+
+/// The ASN.1 DER ECDSA signature of `message` under a PKCS#8 private key.
+/// Kept out of line, so the caller's `scrub_stack` reaches this frame and the
+/// library's work.
+#[inline(never)]
+fn p256_signature(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
+    use p256::ecdsa::signature::Signer;
     let key = p256_signing_key(pkcs8)?;
     let sig: p256::ecdsa::Signature = key.sign(message);
     Ok(sig.to_der().as_bytes().to_vec())
