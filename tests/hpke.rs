@@ -4,9 +4,10 @@
 
 use krypto::exchange::{x25519_keypair, X25519_KEY_LEN};
 use krypto::hpke::{
-    hpke_kem_keypair, hpke_kem_keypair_with, hpke_open, hpke_open_with, hpke_seal, hpke_seal_with,
-    hpke_upgrade, Aead, Kem, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KEM_X25519_ID,
-    HPKE_KEM_XWING_ID, HPKE_XWING_PUBLIC_LEN, HPKE_XWING_SECRET_LEN, MAX_HPKE_ENVELOPE_BYTES,
+    hpke_kem_keypair, hpke_kem_keypair_with, hpke_kem_public, hpke_open, hpke_open_with, hpke_seal,
+    hpke_seal_with, hpke_upgrade, Aead, Kem, HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN,
+    HPKE_KEM_X25519_ID, HPKE_KEM_XWING_ID, HPKE_XWING_PUBLIC_LEN, HPKE_XWING_SECRET_LEN,
+    MAX_HPKE_ENVELOPE_BYTES,
 };
 use krypto::{Error, SecretBuf, MAX_AAD_BYTES, MAX_DATA_BYTES};
 
@@ -396,6 +397,47 @@ fn hpke_kem_keypair_with_makes_keys_of_the_named_kem() {
         let pt = hpke_open(&private, b"ctx", b"", &envelope).unwrap();
         pt.expose(|p| assert_eq!(p, b"m"));
     }
+}
+
+/// `hpke_kem_public` gives the public key the key pair function gave for the
+/// same private key, and an envelope sealed to it opens with the private key.
+#[test]
+fn hpke_kem_public_gives_the_public_key_of_the_pair() {
+    for kem in [Kem::XWing, Kem::X25519] {
+        let (private, public) = hpke_kem_keypair_with(kem).unwrap();
+        let derived = hpke_kem_public(kem, &private).unwrap();
+        assert_eq!(derived, public, "{kem:?}");
+        let envelope = hpke_seal(&derived, b"ctx", b"", &secret(b"m")).unwrap();
+        let pt = hpke_open(&private, b"ctx", b"", &envelope).unwrap();
+        pt.expose(|p| assert_eq!(p, b"m"));
+    }
+}
+
+/// A private key of another length than 32 bytes is `Format` for each KEM,
+/// with the message of this module, which names the KEM and both lengths.
+#[test]
+fn hpke_kem_public_refuses_a_private_key_of_another_length() {
+    for (kem, name) in [(Kem::XWing, "X-Wing"), (Kem::X25519, "X25519")] {
+        for len in [31, 33] {
+            let says = format!("a private key for {name} must be 32 bytes, got {len}");
+            match hpke_kem_public(kem, &secret(&vec![7; len])) {
+                Err(Error::Format(msg)) => assert!(msg.contains(&says), "{kem:?}: {msg}"),
+                other => panic!("{kem:?}, {len} bytes: expected Format, got {other:?}"),
+            }
+        }
+    }
+}
+
+/// The private key does not say which KEM it is for, so the caller names it:
+/// the same 32 bytes give a 1216-byte public key under X-Wing and a 32-byte one
+/// under X25519.
+#[test]
+fn hpke_kem_public_takes_the_kem_from_the_caller() {
+    let (private, _) = hpke_kem_keypair_with(Kem::XWing).unwrap();
+    let xwing = hpke_kem_public(Kem::XWing, &private).unwrap();
+    assert_eq!(xwing.len(), HPKE_XWING_PUBLIC_LEN);
+    let x25519 = hpke_kem_public(Kem::X25519, &private).unwrap();
+    assert_eq!(x25519.len(), X25519_KEY_LEN);
 }
 
 /// `hpke_seal_with` writes the named KEM and AEAD into the header, and the

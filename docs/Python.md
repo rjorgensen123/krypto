@@ -381,6 +381,13 @@ envelope = hpke.hpke_seal_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, pub_key, inf
 pt = hpke.hpke_open_with(hpke.Kem.XWing, hpke.Aead.Aes256Gcm, priv_key, info, b"aad", envelope)
 ```
 
+*(0.10.0)* Only the private key needs to be stored: `hpke_kem_public` gives its public key again,
+for the KEM the key was made for, which the caller names because the private key does not say.
+
+```python
+again = hpke.hpke_kem_public(hpke.Kem.XWing, priv_key)   # the same bytes as pub_key
+```
+
 Same contract as Rust, and why an upgrade needs a new key pair and protects only the copy kept from
 then on: [Sealing a message to a public key](Usage.md#sealing-a-message-to-a-public-key-hpke).
 

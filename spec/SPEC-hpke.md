@@ -1,6 +1,6 @@
 # SPEC-hpke — HPKE (RFC 9180) as a one-shot operation, and the path to post-quantum
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.10.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.10.0
 
 This document specifies HPKE (RFC 9180, "Hybrid Public Key Encryption") in **base mode** as a
 one-shot operation: seal to a recipient's public key, open with the recipient's private key.
@@ -117,6 +117,14 @@ A public key does not say which KEM it is for; its length does (32 bytes for X25
 X-Wing). A private key is used as the KEM the envelope names, or the one the caller names.
 That is enough for the KEMs offered today; a later KEM whose keys have the length of an
 existing one gets keys with the id in front.
+
+The public key follows from the private key alone, for both KEMs, so a caller that has kept
+only the private key gets the public key from krypto again and does not have to store both.
+The caller names the KEM the key was made for, since the private key does not say: both
+private keys are 32 bytes, and any 32 bytes are a private key of either KEM. Naming another
+KEM than the key was made for is therefore not an error krypto can see; it gives a valid
+public key that is not the one that was handed out. A private key is made for one KEM and
+used with that one.
 
 An upgrade protects the copy that is kept from then on. A copy of the older envelope that
 someone has already recorded is as exposed as it was (section 4).

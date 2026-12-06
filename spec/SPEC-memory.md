@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -79,15 +79,15 @@ can use it up, so how much the caller accepts from outside is the caller's to bo
 
 Working keys, keys derived from passwords and random secrets are written straight into
 protected memory. An opened plaintext, an agreed secret, a newly generated ECDSA or X-Wing
-private key and a master key read from a file exist first in ordinary memory for the length of the
-operation, are copied into protected memory, and the ordinary buffer is wiped. For the
+private key and a master key read from a file exist first in ordinary memory for the length of
+the operation, are copied into protected memory, and the ordinary buffer is wiped. For the
 hybrid signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key
 pair, to give the public key of a private key and to sign; it is there for the length of the
-operation and is then wiped (SPEC-primitives). When an HPKE envelope is opened or upgraded
-with an X-Wing private key, the key is copied out of protected memory, and the implementation
-of X-Wing expands it into the ML-KEM decapsulation key and an X25519 secret in ordinary
-memory; its objects are wiped when they are dropped, and the stack is overwritten afterwards
-(section 6).
+operation and is then wiped (SPEC-primitives). When an HPKE envelope is opened or upgraded with
+an X-Wing private key, or the public key of one is given, the key is copied out of protected
+memory, and the implementation of X-Wing expands it into the ML-KEM decapsulation key and an
+X25519 secret in ordinary memory; its objects are wiped when they are dropped, and the stack is
+overwritten afterwards (section 6).
 
 While a secret is used, the implementation of the primitive keeps working copies of it: on
 the stack, in its own objects, and, for the password function, in a large block of ordinary
@@ -105,11 +105,12 @@ and last hash.
 
 **The stack is overwritten** after sealing, opening, deriving a key, computing a keyed hash,
 and hashing or checking a password or deriving a key from one; after making an HPKE key pair,
-and sealing, opening or upgrading an HPKE envelope; and after the three operations of the
-hybrid signature that use the private key: making a key pair, giving the public key of a
-private key, and signing. This is a measure, not a guarantee: the amount overwritten was
-measured on Linux on x86_64, and another compiler, build or processor may leave copies beyond
-it. Signing with Ed25519 or ECDSA and key agreement are not followed by an overwrite.
+giving the public key of an HPKE private key, and sealing, opening or upgrading an HPKE
+envelope; and after the three operations of the hybrid signature that use the private key:
+making a key pair, giving the public key of a private key, and signing. This is a measure, not
+a guarantee: the amount overwritten was measured on Linux on x86_64, and another compiler,
+build or processor may leave copies beyond it. Signing with Ed25519 or ECDSA and key agreement
+are not followed by an overwrite.
 
 **The working memory of the password function** is 64 to 320 MiB of ordinary memory per call,
 not locked and not kept out of dumps. When a key is derived from a password, krypto holds that
@@ -203,3 +204,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | Where the hybrid signature's expanded ML-DSA key is; the stack overwrite after HPKE and after the hybrid signature; wiping in the X-Wing and ML-DSA implementations |
+| 0.3 | 2026-12-06 | Giving the public key of an HPKE private key: where the key is meanwhile, and the stack overwrite after it |

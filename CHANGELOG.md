@@ -13,6 +13,12 @@ nothing else. They now keep two things apart: no key material is reused in a hyb
 RFC 10073 requires, and the holder of an Ed25519 or ECDSA P-256 key may sign the new public key
 with it during a transition. No code changed.
 
+### Added — HPKE: the public key of a private key *(2026-12-06)*
+
+`hpke::hpke_kem_public` gives the public key of an HPKE private key, for X-Wing and for X25519, so a
+program can store the private key alone. The caller names the KEM the key was made for: the private
+key does not say which, and naming another gives a valid key that is not the one that was handed out.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

@@ -34,6 +34,9 @@
 //!   [`hpke_open_with`] take the KEM and the AEAD from the caller, and
 //!   `hpke_open_with` opens only an envelope that names them.
 //!
+//! [`hpke_kem_public`] gives the public key of a private key for the KEM the
+//! caller names, so only the private key has to be stored.
+//!
 //! A magic, a version or an id krypto does not know is a hard failure, never a
 //! guess.
 //!
@@ -455,6 +458,73 @@ fn xwing_keypair_from_seed(
     let public = dk.encapsulation_key().to_bytes().to_vec();
     let secret = SecretBuf::from_vec(dk.to_bytes().to_vec())?;
     Ok((secret, public))
+}
+
+/// The public key of the private key `recipient_secret` for the named KEM
+/// (0.10.0): 1216 bytes for [`Kem::XWing`], 32 bytes for [`Kem::X25519`], the
+/// same bytes the key pair function gave when the pair was made, so a caller
+/// that keeps the private key need not store the public key.
+///
+/// The caller names the KEM the key was made for. The private key does not
+/// say which KEM it is for: both are 32 bytes, and any 32 bytes are a private
+/// key of either. Naming another KEM than the key was made for is therefore
+/// not an error; it gives a valid public key that is not the one that was
+/// handed out. Every KEM in the list can be named, a read-only one included,
+/// since nothing is written.
+///
+/// A private key that does not have the private-key length of `kem` (32 bytes
+/// for both) is `Format`, before anything is computed. A result that does not
+/// have the public-key length of `kem` is `Hardening`; no input causes it. The
+/// stack below this function is overwritten afterwards, on success and on
+/// failure; that is a measure, not a guarantee.
+pub fn hpke_kem_public(kem: Kem, recipient_secret: &SecretBuf) -> Result<Vec<u8>, Error> {
+    let res = public_key_of(kem, recipient_secret);
+    // The frames below held the private key copies and, for X-Wing, the
+    // expanded key.
+    crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
+    let public = res?;
+    if public.len() != kem.public_len() {
+        return Err(Error::Hardening(format!(
+            "the {} public key of a private key is {} bytes, not {}",
+            kem.name(),
+            public.len(),
+            kem.public_len()
+        )));
+    }
+    Ok(public)
+}
+
+/// The public key of `recipient_secret` for `kem`. A private key of the wrong
+/// length for `kem` is `Format`. Kept out of line, so the caller's
+/// `scrub_stack` reaches this frame.
+#[inline(never)]
+fn public_key_of(kem: Kem, recipient_secret: &SecretBuf) -> Result<Vec<u8>, Error> {
+    let wrong_length = |len: usize| {
+        Error::Format(format!(
+            "a private key for {} must be {} bytes, got {len}",
+            kem.name(),
+            kem.secret_len()
+        ))
+    };
+    if recipient_secret.len() != kem.secret_len() {
+        return Err(wrong_length(recipient_secret.len()));
+    }
+    match kem {
+        Kem::XWing => {
+            // Copied straight into a buffer that is wiped when dropped.
+            let mut seed = Zeroizing::new([0u8; HPKE_XWING_SECRET_LEN]);
+            recipient_secret.expose(|b| {
+                if b.len() != seed.len() {
+                    return Err(wrong_length(b.len()));
+                }
+                seed.copy_from_slice(b);
+                Ok(())
+            })?;
+            let dk = DecapsulationKeyRejectNonContrib::from(*seed);
+            Ok(dk.encapsulation_key().to_bytes().to_vec())
+        }
+        Kem::X25519 => Ok(x25519_public(recipient_secret)?.to_vec()),
+    }
 }
 
 /// Seal `plaintext` to the recipient's public key — HPKE base mode, one-shot
@@ -1113,15 +1183,16 @@ fn key_schedule_for_suite_id(
     Ok((key, base_nonce))
 }
 
-/// How much of the stack is overwritten after the crypto of each key pair,
-/// seal and open of this module, the halves of an upgrade included
-/// (SPEC-memory §6). The KEMs, HKDF and the AEAD leave copies of the keys and
-/// secrets they work on in the stack frames they used. Measured below the
-/// caller of the public functions, without the overwrite, the X-Wing paths
-/// used about 30.2 KiB (a key pair), 30.6 KiB (a seal), 34.3 KiB (an open,
-/// that succeeds or fails) and 34.4 KiB (an upgrade) in an optimised build,
-/// and about 86.1, 87.2, 92.1 and 92.6 KiB in a debug build; the X25519 paths
-/// used at most about 10.4 KiB and 31.1 KiB. The size adds some to spare. The
+/// How much of the stack is overwritten after the crypto of each operation
+/// of this module that uses a key: a key pair, the public key of a private
+/// key, a seal and an open, the halves of an upgrade included (SPEC-memory §6). The KEMs, HKDF and the AEAD leave copies
+/// of the keys and secrets they work on in the stack frames they used.
+/// Measured below the caller of the public functions, without the overwrite,
+/// the X-Wing paths used about 30.2 KiB (a key pair), 30.0 KiB (the public key
+/// of a private key), 30.6 KiB (a seal), 34.3 KiB (an open, that succeeds or
+/// fails) and 34.4 KiB (an upgrade) in an optimised build, and about 86.1,
+/// 84.8, 87.2, 92.1 and 92.6 KiB in a debug build; the X25519 paths used at
+/// most about 10.4 KiB and 31.1 KiB. The size adds some to spare. The
 /// HKDF/HMAC state of the dependencies and the AEAD key copies live in the
 /// helpers' frames, so the helpers are `#[inline(never)]` and the overwrite
 /// reaches them. It is a measure, not a guarantee.
@@ -1359,8 +1430,9 @@ mod vectors {
     /// draft-ietf-hpke-pq-05, test-vectors.json): base mode, MLKEM768-X25519
     /// (X-Wing) 0x647A, HKDF-SHA256 0x0001, ChaCha20Poly1305 0x0003. No
     /// published vector has X-Wing with AES-256-GCM, so this one covers the KEM
-    /// and the key schedule: the public key made from `skRm` is `pkRm`,
-    /// decapsulating `enc` with `skRm` gives `shared_secret`, and the key
+    /// and the key schedule: the public key made from `skRm` is `pkRm`, from
+    /// the key pair helper and from `hpke_kem_public`, decapsulating `enc`
+    /// with `skRm` gives `shared_secret`, and the key
     /// schedule with the vector's `suite_id` gives `key` and `base_nonce`. It
     /// does not cover the AEAD step, since krypto offers no ChaCha20Poly1305
     /// for HPKE, nor the `suite_id` krypto writes for X-Wing.
@@ -1429,6 +1501,8 @@ mod vectors {
 
         let seed: [u8; HPKE_XWING_SECRET_LEN] = unhex(SK_RM).try_into().unwrap();
         let (sk_rm, pk_rm) = xwing_keypair_from_seed(&seed).unwrap();
+        assert_eq!(hex::encode(&pk_rm).unwrap(), PK_RM);
+        let pk_rm = hpke_kem_public(Kem::XWing, &secret(SK_RM)).unwrap();
         assert_eq!(hex::encode(&pk_rm).unwrap(), PK_RM);
 
         let shared = decapsulate(Kem::XWing, &sk_rm, &unhex(ENC)).unwrap();

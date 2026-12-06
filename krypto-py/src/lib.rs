@@ -930,6 +930,17 @@ fn hpke_kem_keypair_with<'py>(
 }
 
 #[pyfunction]
+fn hpke_kem_public<'py>(
+    py: Python<'py>,
+    kem: &Kem,
+    recipient_secret: &SecretBuf,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let p =
+        recipient_secret.with(|s| krypto::hpke::hpke_kem_public((*kem).into(), s).map_err(err))?;
+    Ok(PyBytes::new(py, &p))
+}
+
+#[pyfunction]
 fn hpke_seal(
     recipient_public: &[u8],
     info: &[u8],
@@ -1208,6 +1219,7 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
         s.add_function(wrap_pyfunction!(hpke_open, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_upgrade, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_kem_keypair_with, s)?)?;
+        s.add_function(wrap_pyfunction!(hpke_kem_public, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_seal_with, s)?)?;
         s.add_function(wrap_pyfunction!(hpke_open_with, s)?)
     })?;

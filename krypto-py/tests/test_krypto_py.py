@@ -438,6 +438,14 @@ def test_hpke_kem_keypair_with():
     assert plain(hpke.hpke_open(secret, b"test/hpke", b"", envelope)) == b"m"
 
 
+def test_hpke_kem_public():
+    for kem in (hpke.Kem.XWing, hpke.Kem.X25519):
+        secret, public = hpke.hpke_kem_keypair_with(kem)
+        assert hpke.hpke_kem_public(kem, secret) == public
+        with pytest.raises(k.FormatError):
+            hpke.hpke_kem_public(kem, k.SecretBuf.from_vec(b"\x07" * 31))
+
+
 def test_hpke_seal_with():
     _, public = hpke.hpke_kem_keypair()
     m = k.SecretBuf.from_vec(b"m")

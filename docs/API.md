@@ -123,13 +123,14 @@ secret of `x25519_shared`, the private key of `ecdsa_p256_keypair`, and the key
 `MasterKey::from_secret_file` reads. *(0.10.0)* The same holds for the plaintext an HPKE
 envelope is opened to (`hpke_open`, `hpke_open_with`, `hpke_upgrade`) and for the X-Wing private
 key of a new key pair. *(0.10.0)* When an envelope is opened or upgraded with an X-Wing private
-key, the 32-byte key is copied out of locked memory onto the stack, and X-Wing expands it into
-the ML-KEM decapsulation key and an X25519 secret in ordinary memory; X-Wing wipes these when
-they are dropped, and the stack is overwritten afterwards. *(0.10.0)* For the hybrid
-signature, the ML-DSA key is expanded from its seed in ordinary memory, to make a key pair, to
-give the public key of a private key and to sign; it is there for the length of the call and is
-wiped when it is dropped. [SPEC-memory](../spec/SPEC-memory.md) says where a secret is at each
-step, and what the protection does not reach.
+key, or `hpke_kem_public` gives the public key of one, the 32-byte key is copied out of locked
+memory onto the stack, and X-Wing expands it into the ML-KEM decapsulation key and an X25519
+secret in ordinary memory; X-Wing wipes these when they are dropped, and the stack is
+overwritten afterwards. *(0.10.0)* For the hybrid signature, the ML-DSA key is expanded from its
+seed in ordinary memory, to make a key pair, to give the public key of a private key and to
+sign; it is there for the length of the call and is wiped when it is dropped.
+[SPEC-memory](../spec/SPEC-memory.md) says where a secret is at each step, and what the
+protection does not reach.
 
 ```rust
 impl SecretBuf {
@@ -183,8 +184,8 @@ The libraries krypto uses for encryption, HMAC, HKDF and Argon2 leave copies of 
 their own state, in the stack memory they used. After `seal`, `open` and `reseal` (and their
 `_with_aad` variants), `MasterKey::derive` and `key_id`, `hmac_sha256`, and `password::hash`,
 `verify` and `derive_key`, krypto overwrites that stack with zeros. *(0.10.0)* It does the same
-after `hpke::hpke_kem_keypair`, `hpke_kem_keypair_with`, `hpke_seal`, `hpke_seal_with`,
-`hpke_open`, `hpke_open_with` and `hpke_upgrade`. *(0.10.0)* ML-DSA
+after `hpke::hpke_kem_keypair`, `hpke_kem_keypair_with`, `hpke_kem_public`, `hpke_seal`,
+`hpke_seal_with`, `hpke_open`, `hpke_open_with` and `hpke_upgrade`. *(0.10.0)* ML-DSA
 leaves copies of the key it expands from the seed of a hybrid private key in the same way, and
 krypto overwrites the stack after `sign::mldsa65_ed25519_keypair`, `mldsa65_ed25519_public` and
 `mldsa65_ed25519_sign` too. With the overwrite these three use about 290 KiB of stack in an
@@ -904,6 +905,8 @@ pub fn hpke_upgrade(old_recipient_secret: &SecretBuf, new_recipient_public: &[u8
 pub fn hpke_kem_keypair_with(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error>;
 pub fn hpke_seal_with(kem: Kem, aead: Aead, recipient_public: &[u8], info: &[u8], aad: &[u8], plaintext: &SecretBuf) -> Result<Vec<u8>, Error>;
 pub fn hpke_open_with(kem: Kem, aead: Aead, recipient_secret: &SecretBuf, info: &[u8], aad: &[u8], envelope: &[u8]) -> Result<SecretBuf, Error>;
+
+pub fn hpke_kem_public(kem: Kem, recipient_secret: &SecretBuf) -> Result<Vec<u8>, Error>;
 ```
 
 Seal to a recipient's public key, open with the recipient's private key — HPKE base mode as a
@@ -999,6 +1002,17 @@ header have been found in their lists: an envelope whose `kem_id` or `aead_id` k
 is not the named one is `Format`, not `Auth`; an id krypto does not know is `Auth` before that
 check, as in `hpke_open`. A read-only algorithm can be named there, since reading is never
 refused.
+
+*(0.10.0)* `hpke_kem_public` gives the public key of a private key for the named KEM: 1216
+bytes for `Kem::XWing`, 32 bytes for `Kem::X25519`, the same bytes the key pair function gave
+when the pair was made, so only the private key needs to be kept. The caller names the KEM the
+key was made for, since the private key does not say: both private keys are 32 bytes, and any 32
+bytes are a private key of either KEM. Naming another KEM than the key was made for is therefore
+not an error; it gives a valid public key that is not the one that was handed out. Every KEM in
+the list can be named, a read-only one included, since nothing is written. A private key that is
+not 32 bytes is `Format`, with a message that names the KEM and both lengths, before anything is
+computed; a result without the public-key length of the named KEM is `Hardening`, which no input
+causes. The stack is overwritten afterwards, on success and on failure.
 
 `hpke_upgrade` uses the same `info` and `aad` for the opening and for the new seal, and the
 content stays in a `SecretBuf` in between. The checks of `hpke_open` on the envelope, `info` and
