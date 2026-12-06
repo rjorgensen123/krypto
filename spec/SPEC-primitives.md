@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Spec version:** 0.2 (2026-12-05) · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
+**Spec version:** 0.3 (2026-12-06) · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -81,8 +81,22 @@ thing gives each its own context.
 existing Ed25519 key is not taken into a hybrid key, and a half of a hybrid key is not used
 alone or in another key: RFC 10073 forbids it, because reusing a half undermines the security
 of the hybrid. krypto makes hybrid keys only this way; it cannot see what a caller puts
-together itself. Moving to the hybrid therefore means new keys, and handing out the new
-public key.
+together itself. Moving to the hybrid therefore starts with a new key pair, whose public key
+is handed out.
+
+**An old key may vouch for the new one.** The rule above is about the key material a hybrid
+key is made of. It does not keep the old key out of the move. The holder of an Ed25519 or
+ECDSA P-256 key can sign the new hybrid public key with the old key, as a message, so that
+those who trust the old key have a reason to take the new one. The new key can sign the old
+public key in the same way, so that the two point at each other. No key material is reused
+by either, and krypto needs no operation of its own for them: they are signing and
+verifying. A signature by the old key is no stronger than the old scheme. It carries trust
+across while the old scheme still holds, and the new key cannot rest on it once the old
+scheme no longer does; when the old schemes are taken out of krypto, krypto no longer
+verifies such a signature. This is one more use of the old key, and the old schemes do not
+separate one use of a key from another (section 2.2), so what the old key signs for this
+purpose must not be mistakable for anything else it signs. What that is, and whether a
+verifier takes the new key on such a signature, is for the caller to decide.
 
 **Signing is randomized.** The ML-DSA half draws fresh randomness for every signature, the form
 FIPS 204 gives as its default, so two signatures over the same message differ. The Ed25519 half
@@ -262,3 +276,4 @@ Outside krypto:
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | The hybrid signature ML-DSA-65 with Ed25519 for new use; Ed25519 and ECDSA P-256 on the way out; HPKE as the one exception for a message sealed to a public key |
+| 0.3 | 2026-12-06 | An old key vouching for a new hybrid key during the move to the hybrid; the rule against reusing key material kept apart from the move |

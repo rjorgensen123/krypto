@@ -291,7 +291,7 @@ sign.mldsa65_ed25519_verify(public, b"my-app/release/v1", b"message", sig)   # A
 *(0.10.0)* The hybrid verifies only if both its halves, ML-DSA-65 and Ed25519, hold. The context,
 at most `sign.MLDSA65_ED25519_MAX_CONTEXT_BYTES` (255) bytes and possibly empty, is part of what is
 signed, so a key that signs more than one kind of thing uses a different context for each. A
-hybrid key pair is new, so an existing Ed25519 key is not taken into one. The private key is 64
+hybrid key pair is new: an existing Ed25519 key is not taken into one. The private key is 64
 bytes, the public key 1984 and a signature 3373. A Python thread whose stack is too small for
 these calls, as one set with `threading.stack_size` can be, ends the interpreter; [API](API.md)
 gives the stack they need.

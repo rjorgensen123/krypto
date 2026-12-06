@@ -6,6 +6,13 @@ Every notable change to this crate is recorded here. The format follows
 
 ## [0.10.0-rc3]
 
+### Changed — the specification: an old key may vouch for a new hybrid key *(2026-12-06)*
+
+The specification and `docs/Usage.md` described the move to the hybrid signature as new keys and
+nothing else. They now keep two things apart: no key material is reused in a hybrid key, as
+RFC 10073 requires, and the holder of an Ed25519 or ECDSA P-256 key may sign the new public key
+with it during a transition. No code changed.
+
 ## [0.10.0-rc2] — 2026-12-05
 
 *A second release candidate for 0.10.0. A hybrid signature comes in, ML-DSA-65 with Ed25519 after

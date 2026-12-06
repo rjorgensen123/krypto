@@ -520,7 +520,7 @@ only if both hold. RFC 10073 states that, in general, a signature cannot be forg
 that was not signed if that holds for at least one of the two and SHA-512 is collision resistant.
 The context, at most 255 bytes and possibly empty, is part of what is signed: a signature made for
 one use does not verify for another, so a key that signs more than one kind of thing uses a
-different context for each. A hybrid key pair is new, both halves made fresh, so an existing
+different context for each. A hybrid key pair is new: both halves are made fresh, and an existing
 Ed25519 key is not taken into one. The private key is 64 bytes, the public key 1984 and a
 signature 3373 (`sign::MLDSA65_ED25519_*`). The bytes of a hybrid signature do not identify it:
 two signatures over the same message differ, so they are not used as a name or to detect a repeat.
@@ -534,11 +534,17 @@ it has.
 
 *(0.10.0)* **Moving to the hybrid.** Make a new key pair with `sign::mldsa65_ed25519_keypair`; an
 existing Ed25519 key is not reused, since RFC 10073 forbids taking it into a hybrid key, and no
-function of krypto does. Hand out the new public key, 1984 bytes, to those who verify. A signature
-is 3373 bytes, where an Ed25519 one is 64 and an ECDSA P-256 one at most 72. Give each use its own
-context, since a signature made under one context does not verify under another. A signature made
-with Ed25519 or ECDSA P-256 stays valid only as far as those schemes do, so what must go on holding
-is signed again with the hybrid key.
+function of krypto does. Hand out the new public key, 1984 bytes, to those who verify. The old key,
+Ed25519 or ECDSA P-256, may vouch for the new one while the old key is still trusted: sign the new
+public key with the old key, as a message, and let those who verify check that signature before they
+take the new key. That reuses no key material. Such a signature is no stronger than the old scheme,
+so it is a way across and not what the new key rests on later. The old schemes have no context, so
+what the old key signs for this must not be mistakable for anything else it signs; what that is, and
+whether to take a new key on such a signature, is for the program to decide. A signature is 3373
+bytes, where an Ed25519 one is 64 and an ECDSA P-256 one at most 72. Give each use its own context,
+since a signature made under one context does not verify under another. A signature made with
+Ed25519 or ECDSA P-256 stays valid only as far as those schemes do, so what must go on holding is
+signed again with the hybrid key.
 
 ```rust
 use krypto::sign;
