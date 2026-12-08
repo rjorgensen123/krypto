@@ -118,9 +118,10 @@ pub fn decode(s: &str) -> Result<Vec<u8>, Error> {
 /// anything else.
 pub fn decode_nopad(s: &str) -> Result<Vec<u8>, Error> {
     check_text_len(s, MAX_NOPAD_TEXT_BYTES)?;
+    // The message speaks of padding and names no character (0.10.0).
     if s.contains('=') {
         return Err(Error::Format(
-            "unexpected '=' — decode_nopad takes the unpadded form".into(),
+            "unexpected base64 padding — decode_nopad takes the unpadded form".into(),
         ));
     }
     if s.len() % 4 == 1 {

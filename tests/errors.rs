@@ -219,4 +219,11 @@ fn decode_errors_show_nothing_of_the_input() {
     }
     // One text per decoder, wherever the invalid character is (index 2 to 4).
     assert_eq!(texts.len(), 2, "{texts:?}");
+
+    // `decode_nopad` refuses a text holding `=` as padded (0.10.0), with a
+    // message that does not show the `=`.
+    let e = base64::decode_nopad("Zm=vYmFy").unwrap_err();
+    assert!(matches!(e, Error::Format(_)), "{e:?} should be Format");
+    let msg = e.to_string();
+    assert!(!msg.contains('='), "{msg:?} shows \"=\"");
 }

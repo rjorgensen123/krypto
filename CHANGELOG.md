@@ -87,6 +87,11 @@ Since `inspect` reads up to the largest HPKE envelope, a krypto blob of 64 MiB +
 64 MiB + 1147 bytes was reported as `header: changed` with exit 3, the alarm. The report now says
 that the blob is too large, and the command ends with the library's `Format` error, exit 1.
 
+### Changed — `base64::decode_nopad`: the message for a padded text names no character *(2026-12-09)*
+
+The message for a text that holds padding quoted the `=`. It now says that the text is padded
+and that `decode_nopad` takes the unpadded form, as no decoder names the character it refused.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
