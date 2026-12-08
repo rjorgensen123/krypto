@@ -1,6 +1,6 @@
 # SPEC-hpke — HPKE (RFC 9180) as a one-shot operation, and the path to post-quantum
 
-**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.10.0
+**Status:** draft · **Spec version:** 0.4 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.10.0
 
 This document specifies HPKE (RFC 9180, "Hybrid Public Key Encryption") in **base mode** as a
 one-shot operation: seal to a recipient's public key, open with the recipient's private key.
@@ -134,9 +134,10 @@ someone has already recorded is as exposed as it was (section 4).
 - Private keys, the plaintext and the shared secret cross the API only in the crate's locked
   secret types. The shared secret and the final traffic key are held in protected memory, as
   key agreement's result is today (SPEC-memory): written straight there where krypto computes
-  them, and copied in, with the copy wiped, where the KEM library hands the shared secret over
-  in memory of its own. Intermediate PRKs (DHKEM's `eae_prk` and the
-  schedule's `secret`) are zeroized on drop, and the stack below the operation is overwritten
+  them, and, where the KEM library hands the shared secret over in a value of its own on the
+  stack, copied from that value straight into protected memory, and the value is wiped after
+  the copy, success or failure. Intermediate PRKs (DHKEM's `eae_prk` and the schedule's
+  `secret`) are zeroized on drop, and the stack below the operation is overwritten
   afterwards, success or failure (SPEC-memory §6).
 - The X25519 all-zero (non-contributory) result is refused with an authentication error
   (RFC 9180 §7.1.4), as key agreement already does. Sealing refuses an X-Wing key whose

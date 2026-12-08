@@ -64,6 +64,27 @@ def test_secrets_zero_a_bytearray_and_redact():
     assert s.len() == 7 and s.expose_str(lambda t: t) == "hunter2" and "hunter2" not in repr(s)
 
 
+def test_the_secret_can_be_used_inside_and_after_expose():
+    """`expose` and `expose_str` hand the function the value, and the function
+    can use the same secret again, as can the caller afterwards. In a child
+    with a time limit: an `expose` that still held the secret's lock while the
+    function ran would make the inner call wait for ever, and the test fails
+    instead of hanging."""
+    code = ("import krypto_py as k\n"
+            "buf = k.SecretBuf.from_vec(bytearray(b'secret'))\n"
+            "got = buf.expose(lambda b: (b, buf.expose(bytes), buf.len()))\n"
+            "assert got == (b'secret', b'secret', 6), got\n"
+            "assert buf.expose(bytes) == b'secret'\n"
+            "s = k.SecretString.from_string('hunter2')\n"
+            "got = s.expose_str(lambda t: (t, s.expose_str(str), s.len()))\n"
+            "assert got == ('hunter2', 'hunter2', 7), got\n"
+            "assert s.expose_str(str) == 'hunter2'\n")
+    try:
+        subprocess.run([sys.executable, "-I", "-c", code], check=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the child did not finish in 30 s: expose held the secret's lock while the function ran")
+
+
 def test_the_guarantees_hold_from_python():
     """A secret made from Python is in krypto's memory, locked (`lo`) and kept
     out of core dumps (`dd`); and harden_process has the same effect as in Rust."""

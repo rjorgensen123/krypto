@@ -95,15 +95,22 @@ pub fn hash(password: &SecretString, preset: Preset) -> Result<String, Error> {
     // argon2 draws the salt itself, so it is refused here, like krypto's own
     // requests for random bytes, once the random source is closed (0.9.0).
     crate::util::check_random_source_open()?;
-    let res = password.expose_str(|pw| {
+    let res = argon2_hash(password, preset);
+    crate::secret::scrub_stack::<SCRUB_BYTES>();
+    res
+}
+
+/// The Argon2 work of [`hash`]. Kept out of line (0.10.0), so the caller's
+/// `scrub_stack` reaches this frame and argon2's work.
+#[inline(never)]
+fn argon2_hash(password: &SecretString, preset: Preset) -> Result<String, Error> {
+    password.expose_str(|pw| {
         // `hash_password` draws a fresh 16-byte salt from the OS CSPRNG.
         hasher(preset)
             .hash_password(pw.as_bytes())
             .map(|h| h.to_string())
             .map_err(|e| Error::Hardening(format!("argon2 hashing failed: {e}")))
-    });
-    crate::secret::scrub_stack::<SCRUB_BYTES>();
-    res
+    })
 }
 
 /// The lowest memory cost, in KiB, a stored hash may carry (0.8.2): the floor
@@ -232,8 +239,6 @@ fn check_stored_hash(parsed: &PasswordHash) -> Result<(), Error> {
 /// [`MAX_PHC_BYTES`]; a longer one is `Error::Format`, checked in that order,
 /// before `phc` is parsed (0.9.0).
 pub fn verify(password: &SecretString, phc: &str) -> Result<(), Error> {
-    use argon2::password_hash::Error as PhError;
-
     check_password_len(password)?;
     if phc.len() > MAX_PHC_BYTES {
         return Err(Error::Format(format!(
@@ -244,16 +249,26 @@ pub fn verify(password: &SecretString, phc: &str) -> Result<(), Error> {
     let parsed =
         PasswordHash::new(phc).map_err(|e| Error::Format(format!("invalid PHC string: {e}")))?;
     check_stored_hash(&parsed)?;
-    let res = password.expose_str(|pw| {
+    let res = argon2_verify(password, &parsed);
+    crate::secret::scrub_stack::<SCRUB_BYTES>();
+    res
+}
+
+/// The Argon2 work of [`verify`], on a PHC string [`check_stored_hash`] has
+/// passed. Kept out of line (0.10.0), so the caller's `scrub_stack` reaches
+/// this frame and argon2's work.
+#[inline(never)]
+fn argon2_verify(password: &SecretString, parsed: &PasswordHash) -> Result<(), Error> {
+    use argon2::password_hash::Error as PhError;
+
+    password.expose_str(|pw| {
         // verify_password uses the params from the hash itself (parsed).
-        match Argon2::default().verify_password(pw.as_bytes(), &parsed) {
+        match Argon2::default().verify_password(pw.as_bytes(), parsed) {
             Ok(()) => Ok(()),
             Err(PhError::PasswordInvalid) => Err(Error::Auth),
             Err(e) => Err(Error::Format(format!("cannot verify hash: {e}"))),
         }
-    });
-    crate::secret::scrub_stack::<SCRUB_BYTES>();
-    res
+    })
 }
 
 // --------------------------------------------------------------------------- //
@@ -342,16 +357,28 @@ pub fn derive_key(
         )));
     }
     let mut memory = WorkingMemory::new(preset.params().block_count())?;
+    let res = argon2_derive(password, salt, preset, &mut memory);
+    crate::secret::scrub_stack::<SCRUB_BYTES>();
+    res
+}
+
+/// The Argon2 work of [`derive_key`], in `memory`. Kept out of line (0.10.0),
+/// so the caller's `scrub_stack` reaches this frame and argon2's work.
+#[inline(never)]
+fn argon2_derive(
+    password: &SecretString,
+    salt: &[u8],
+    preset: Preset,
+    memory: &mut WorkingMemory,
+) -> Result<crate::secret::SecretBuf, Error> {
     // The key is written straight into locked memory (0.7.2).
-    let res = crate::secret::SecretBuf::fill_with(32, |out| {
+    crate::secret::SecretBuf::fill_with(32, |out| {
         password.expose_str(|pw| {
             hasher(preset)
                 .hash_password_into_with_memory(pw.as_bytes(), salt, out, &mut memory.0)
                 .map_err(|e| Error::Format(format!("argon2 derivation failed: {e}")))
         })
-    });
-    crate::secret::scrub_stack::<SCRUB_BYTES>();
-    res
+    })
 }
 
 #[cfg(test)]

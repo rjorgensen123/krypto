@@ -700,8 +700,11 @@ pub fn hpke_upgrade(
 ) -> Result<Vec<u8>, Error> {
     let parts = read_envelope(None, info, aad, envelope)?;
     let new_kem = default_entry(&Kem::ALL, Kem::standing, "KEM")?;
-    check_recipient_public(new_kem, new_recipient_public)
-        .map_err(|fault| fault.upgrade_error(new_kem, new_recipient_public))?;
+    let checked = check_recipient_public(new_kem, new_recipient_public);
+    // The frames below held the throwaway X25519 key of the check and the
+    // values made from it.
+    crate::secret::scrub_stack::<HPKE_SCRUB_BYTES>();
+    checked.map_err(|fault| fault.upgrade_error(new_kem, new_recipient_public))?;
     let content = open_parts_of(&parts, old_recipient_secret, info, aad)?;
     seal_envelope(
         Some(new_kem),
@@ -926,10 +929,19 @@ fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf)
             // Deterministic entry point with randomness drawn through krypto's
             // own source: the system-RNG `encapsulate()` panics on RNG failure;
             // here a failure is `Hardening` like everywhere else in the crate.
+            // The randomness stays in a buffer that is wiped when dropped; X-Wing
+            // borrows it there.
             let mut rand = Zeroizing::new([0u8; x_wing::ENCAPSULATION_RANDOMNESS_SIZE]);
             fill_random(&mut rand[..])?;
-            let (ct, ss) = ek.encapsulate_deterministic(&Array::<u8, U64>::from(*rand));
-            let shared = SecretBuf::from_vec(ss.to_vec())?;
+            let (ct, ss) = ek.encapsulate_deterministic(<&Array<u8, U64>>::from(&*rand));
+            // X-Wing's value does not wipe itself; held here, it is wiped when
+            // it goes out of scope, after it is copied straight into locked
+            // memory.
+            let ss = Zeroizing::new(ss);
+            let shared = SecretBuf::fill_with(ss.len(), |out| {
+                out.copy_from_slice(&ss);
+                Ok(())
+            })?;
             Ok((ct.to_vec(), shared))
         }
         Kem::X25519 => {
@@ -1000,7 +1012,9 @@ impl PublicKeyFault {
 /// length, for X-Wing the ML-KEM check of an encapsulation key on its ML-KEM
 /// part, and that its X25519 part (the whole key for X25519, the last 32 bytes
 /// for X-Wing) is contributory. The X25519 part is checked by a key agreement
-/// with a throwaway key, whose result is dropped.
+/// with a throwaway key, whose result is dropped. Kept out of line, so the
+/// caller's `scrub_stack` reaches this frame.
+#[inline(never)]
 fn check_recipient_public(kem: Kem, public: &[u8]) -> Result<(), PublicKeyFault> {
     if public.len() != kem.public_len() {
         return Err(PublicKeyFault::Length);
@@ -1038,19 +1052,30 @@ fn decapsulate(kem: Kem, recipient_secret: &SecretBuf, enc: &[u8]) -> Result<Sec
     }
     match kem {
         Kem::XWing => {
-            let sk = recipient_secret.expose(|b| {
-                <[u8; HPKE_XWING_SECRET_LEN]>::try_from(b).map_err(|_| wrong_length(b.len()))
+            // Copied straight into a buffer that is wiped when dropped.
+            let mut sk = Zeroizing::new([0u8; HPKE_XWING_SECRET_LEN]);
+            recipient_secret.expose(|b| {
+                if b.len() != sk.len() {
+                    return Err(wrong_length(b.len()));
+                }
+                sk.copy_from_slice(b);
+                Ok(())
             })?;
-            let dk = DecapsulationKeyRejectNonContrib::from(sk);
+            let dk = DecapsulationKeyRejectNonContrib::from(*sk);
             let ct = x_wing::Ciphertext::try_from(enc).map_err(|_| {
                 Error::Format(format!(
                     "an X-Wing `enc` must be {HPKE_XWING_ENC_LEN} bytes, got {}",
                     enc.len()
                 ))
             })?;
-            // Rejects a non-contributory X25519 component with `Auth`.
-            let ss = dk.try_decapsulate(&ct).map_err(|_| Error::Auth)?;
-            SecretBuf::from_vec(ss.to_vec())
+            // Rejects a non-contributory X25519 component with `Auth`. X-Wing's
+            // value does not wipe itself; held here, it is wiped when it goes
+            // out of scope, after it is copied straight into locked memory.
+            let ss = Zeroizing::new(dk.try_decapsulate(&ct).map_err(|_| Error::Auth)?);
+            SecretBuf::fill_with(ss.len(), |out| {
+                out.copy_from_slice(&ss);
+                Ok(())
+            })
         }
         Kem::X25519 => {
             let pk_r = x25519_public_unscrubbed(recipient_secret)?;
@@ -1187,9 +1212,10 @@ fn key_schedule_for_suite_id(
 
 /// How much of the stack is overwritten after the crypto of each operation
 /// of this module that uses a key: a key pair, the public key of a private
-/// key, a seal and an open, the halves of an upgrade included (SPEC-memory
-/// §6). The KEMs, HKDF and the AEAD leave copies of the keys and secrets they
-/// work on in the stack frames they used.
+/// key, a seal and an open, the halves of an upgrade included, and the check
+/// of an upgrade's new public key, which agrees on a secret with a throwaway
+/// X25519 key (SPEC-memory §6). The KEMs, HKDF and the AEAD leave copies of
+/// the keys and secrets they work on in the stack frames they used.
 /// Measured below the caller of the public functions, without the overwrite,
 /// the X-Wing paths used about 30.2 KiB (a key pair), 30.0 KiB (the public key
 /// of a private key), 30.6 KiB (a seal), 34.3 KiB (an open, that succeeds or

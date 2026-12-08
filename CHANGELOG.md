@@ -106,6 +106,14 @@ not to grow, which the standard library does not promise. The file is now read i
 buffer that cannot grow and is wiped, and copied from there into locked memory. What a caller
 meets is unchanged.
 
+### Fixed — the stack overwrite after `password::hash`, `verify` and `derive_key` reaches the Argon2 work *(2026-12-09)*
+
+The three functions ran Argon2 in their own frame, which the overwrite that follows does not
+reach; an optimised build left the hash Argon2 computed on the stack. The work now runs in a
+function below, as in the other modules. Also: `hpke_upgrade` overwrites the stack when it
+refuses the new key, the X-Wing shared secret goes straight into locked memory, and krypto-py's
+`expose` and `expose_str` make no copy of their own of the secret.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

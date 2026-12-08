@@ -359,8 +359,11 @@ impl SecretBuf {
     /// cannot allocate that copy, Python's own exception comes through and
     /// `f` is not called (0.10.0).
     fn expose(&self, py: Python<'_>, f: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        let copy = self.with(py, |b| Ok(Zeroizing::new(b.expose(|s| s.to_vec()))))?;
-        Ok(f.call1((bytes_for_python(py, &copy)?,))?.unbind())
+        // The `bytes` is made straight from locked memory while the lock is
+        // held, so there is no copy on the Rust heap; making it runs no Python
+        // code. The lock is let go before `f` runs, so `f` can use this object.
+        let bytes = self.with(py, |b| b.expose(|s| bytes_for_python(py, s)))?;
+        Ok(f.call1((bytes,))?.unbind())
     }
 
     fn __repr__(&self, py: Python<'_>) -> String {
@@ -408,8 +411,9 @@ impl SecretString {
     /// memory for that copy, its own exception is raised and `f` is not called
     /// (0.10.0).
     fn expose_str(&self, f: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
-        let copy = Zeroizing::new(self.inner.expose_str(|s| s.to_string()));
-        let text = str_for_python(f.py(), &copy)?;
+        // The `str` is made straight from locked memory, so there is no copy
+        // on the Rust heap.
+        let text = self.inner.expose_str(|s| str_for_python(f.py(), s))?;
         Ok(f.call1((text,))?.unbind())
     }
 
