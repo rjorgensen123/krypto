@@ -81,6 +81,12 @@ release, and a second opinion on it by Gemini 4 Hydrogen, are added to the list 
 `verify --context -h` answered that the signature holds without checking it. Help is now taken
 only where a flag can stand; an unknown or repeated flag before it is exit 2.
 
+### Fixed — krypto-cli inspect: a blob that is too large is not shown as changed *(2026-12-09)*
+
+Since `inspect` reads up to the largest HPKE envelope, a krypto blob of 64 MiB + 87 to
+64 MiB + 1147 bytes was reported as `header: changed` with exit 3, the alarm. The report now says
+that the blob is too large, and the command ends with the library's `Format` error, exit 1.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

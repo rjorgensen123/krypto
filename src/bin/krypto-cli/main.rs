@@ -276,9 +276,10 @@ fn help_of(command: &str) -> &'static str {
              is cut short, and a krypto HPKE envelope that is cut short of its header,\n\
              its enc or its tag, or whose header names a version or an algorithm krypto\n\
              does not know, as for hpke_open. More than 4096 elements in one DER structure\n\
-             it reads, or more than 4096 OpenPGP packets, is exit 1 with no report; an\n\
-             OID of more than 4096 arcs is shown as too long. docs/Inspect.md lists what\n\
-             it knows."
+             it reads, or more than 4096 OpenPGP packets, is exit 1 with no report; a\n\
+             krypto blob larger than the largest blob is exit 1 after a report that says\n\
+             so. An OID of more than 4096 arcs is shown as too long. docs/Inspect.md\n\
+             lists what it knows."
         }
         "keyid" => {
             "usage: krypto-cli keyid --key-file <file>\n\
@@ -368,6 +369,11 @@ fn run(argv: Vec<String>) -> Result<(), Fail> {
             line(&found.report())?;
             if found.changed {
                 return Err(Fail::krypto(krypto::Error::Auth));
+            }
+            // A krypto blob larger than the largest blob: the library's
+            // `Format` error, exit 1, after the report (0.10.0).
+            if let Some(e) = found.refused {
+                return Err(Fail::krypto(e));
             }
             Ok(())
         }

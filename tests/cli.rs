@@ -122,7 +122,9 @@ fn open_of_a_blob_cut_short_in_its_header_is_exit_3() {
 
 /// `open` and `inspect` take the largest blob `seal` makes (0.10.0): the blob
 /// of a plaintext of `MAX_DATA_BYTES`, 86 bytes more than `seal` takes on
-/// stdin, is opened by the tool and reported by `inspect`.
+/// stdin, is opened by the tool and reported by `inspect`. Its header followed
+/// by zeros to one byte more is too large: `inspect` reports it as such, not as
+/// changed, and ends with the library's `Format` error, exit 1.
 #[test]
 fn open_and_inspect_take_the_largest_blob_seal_makes() {
     let key = key_file("largest", 3);
@@ -144,6 +146,24 @@ fn open_and_inspect_take_the_largest_blob_seal_makes() {
     assert!(
         report.starts_with("krypto blob") && report.contains(&format!("bytes       {blob_len}")),
         "{report}"
+    );
+
+    let mut too_large = sealed.stdout;
+    too_large[54..].fill(0);
+    too_large.push(0);
+    let inspected = run(&["inspect"], &too_large);
+    let report = text(&inspected);
+    assert_eq!(inspected.code, 1, "inspect: {report}");
+    assert!(
+        report.starts_with("krypto blob")
+            && report.contains(&format!("bytes       {}, too large", blob_len + 1))
+            && !report.contains("changed"),
+        "{report}"
+    );
+    assert!(
+        inspected.stderr.contains("format error"),
+        "{}",
+        inspected.stderr
     );
 }
 

@@ -32,11 +32,15 @@ mod text;
 /// header names a version or an algorithm krypto does not know, which is
 /// `Auth` at `hpke_open` (0.10.0). `too_deep` is set where the depth limit kept
 /// `inspect` from unwrapping further, and the report says so (0.8.2).
+/// `refused` holds the library's `Format` answer for a krypto blob larger than
+/// the largest blob: the report says the blob is too large, and the command
+/// ends with that error, exit 1 (0.10.0).
 pub struct Finding {
     pub what: String,
     pub facts: Vec<(&'static str, String)>,
     pub changed: bool,
     pub too_deep: bool,
+    pub refused: Option<krypto::Error>,
 }
 
 impl Finding {
@@ -46,6 +50,7 @@ impl Finding {
             facts: Vec::new(),
             changed: false,
             too_deep: false,
+            refused: None,
         }
     }
 
@@ -318,9 +323,26 @@ fn blob(input: &[u8]) -> Option<Finding> {
             found.changed = true;
             found
         }
+        // Larger than the largest blob, `MAX_OPEN_STDIN`; stdin for `inspect`
+        // may hold more, up to the largest HPKE envelope. The library answers
+        // `Format`: the report says the blob is too large, and the command
+        // ends with that error, exit 1 (0.10.0).
+        Err(e @ krypto::Error::Format(_)) if input.len() > crate::MAX_OPEN_STDIN => {
+            let mut found = found.fact(
+                "bytes",
+                format!(
+                    "{}, too large: a blob is at most {}",
+                    input.len(),
+                    crate::MAX_OPEN_STDIN
+                ),
+            );
+            found.refused = Some(e);
+            found
+        }
         // Not reached: with the magic and the length checked above,
-        // `blob_key_id` gives `Ok` or `Auth`. Should it ever give something
-        // else, the header does not read as `open` reads it: changed.
+        // `blob_key_id` gives `Ok`, `Auth`, or `Format` for a blob larger
+        // than the largest blob. Should it ever give something else, the
+        // header does not read as `open` reads it: changed.
         Err(_) => {
             let mut found = found.fact("header", "changed");
             found.changed = true;
