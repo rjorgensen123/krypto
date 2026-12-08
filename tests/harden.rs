@@ -22,8 +22,12 @@ fn harden_turns_off_core_dumps_and_is_idempotent() {
         // SAFETY: `&mut rlim` points to a valid `rlimit` on the stack.
         assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_CORE, &mut rlim) }, 0);
         assert_eq!((rlim.rlim_cur, rlim.rlim_max), (0, 0), "core dumps are on");
-        // SAFETY: PR_GET_DUMPABLE takes no pointer; the unused arguments are 0.
-        let dumpable = unsafe { libc::prctl(libc::PR_GET_DUMPABLE, 0, 0, 0, 0) };
+        let unused: libc::c_ulong = 0;
+        // SAFETY: prctl is given all five arguments, the last four as
+        // `unsigned long` as its C declaration has them. PR_GET_DUMPABLE takes
+        // no pointer; the unused arguments are 0.
+        let dumpable =
+            unsafe { libc::prctl(libc::PR_GET_DUMPABLE, unused, unused, unused, unused) };
         assert_eq!(dumpable, 0, "the process is still dumpable");
     }
 }
@@ -37,9 +41,12 @@ fn no_new_privs_is_set_and_idempotent() {
     // (0.8.0) And the kernel says the bit is set.
     #[cfg(not(miri))]
     {
-        // SAFETY: PR_GET_NO_NEW_PRIVS takes no pointer; the kernel wants the
-        // unused arguments 0, or it fails with EINVAL.
-        let set = unsafe { libc::prctl(libc::PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) };
+        let unused: libc::c_ulong = 0;
+        // SAFETY: prctl is given all five arguments, the last four as
+        // `unsigned long` as its C declaration has them. PR_GET_NO_NEW_PRIVS
+        // takes no pointer; the kernel wants the unused arguments 0, or it
+        // fails with EINVAL.
+        let set = unsafe { libc::prctl(libc::PR_GET_NO_NEW_PRIVS, unused, unused, unused, unused) };
         assert_eq!(set, 1, "no_new_privs is not set");
     }
 }

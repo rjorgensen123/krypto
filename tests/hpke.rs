@@ -236,12 +236,6 @@ fn hpke_open_failures() {
         hpke_open(&other_secret, info, aad, &envelope),
         Err(Error::Auth)
     ));
-    // Low-order enc forces a non-contributory DH → Auth, never a zero key.
-    let low = with(&envelope, HPKE_HEADER_LEN, &[0u8; 32]);
-    assert!(matches!(
-        hpke_open(&recipient_secret, info, aad, &low),
-        Err(Error::Auth)
-    ));
 }
 
 #[test]

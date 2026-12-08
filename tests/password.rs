@@ -328,6 +328,20 @@ fn salt_at_either_end_of_its_range_is_read() {
     }
 }
 
+/// A hash at either end of its range is read (0.10.0): the string does not
+/// match, so it is `Auth`, not `Format`.
+#[test]
+fn hash_at_either_end_of_its_range_is_read() {
+    let pw = SecretString::from_string(RANGE_PASSWORD.to_string()).unwrap();
+    for hash in [10, 64] {
+        let phc = phc_with_lengths(16, hash);
+        match password::verify(&pw, &phc) {
+            Err(Error::Auth) => {}
+            other => panic!("expected Auth for {phc}, got {other:?}"),
+        }
+    }
+}
+
 /// The password is bounded (0.9.0): `MAX_PASSWORD_BYTES` is taken, one byte
 /// more is `Format` in `hash`, `verify` and `derive_key`, refused before
 /// Argon2 runs (`verify` would otherwise answer `Auth`).

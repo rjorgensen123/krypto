@@ -92,6 +92,13 @@ that the blob is too large, and the command ends with the library's `Format` err
 The message for a text that holds padding quoted the `=`. It now says that the text is padded
 and that `decode_nopad` takes the unpadded form, as no decoder names the character it refused.
 
+### Changed — tests: a non-contributory `enc` is tested on decapsulation itself *(2026-12-09)*
+
+Two tests call the HPKE decapsulation with an `enc` whose X25519 part is a low-order point, for
+X-Wing and for X25519, and replace a test that passed with or without the check. The hardening
+tests call `prctl` with `unsigned long` arguments, and a stored password hash of 10 and of 64
+bytes is tested as read.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

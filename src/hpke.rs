@@ -1520,4 +1520,26 @@ mod vectors {
         assert_eq!(hex_of(&key), KEY);
         assert_eq!(hex::encode(&base_nonce).unwrap(), BASE_NONCE);
     }
+
+    /// An X-Wing `enc` whose X25519 part, its last 32 bytes, is a low-order
+    /// point (all zeros) is `Auth` at decapsulation; its ML-KEM part comes
+    /// from a real encapsulation.
+    #[test]
+    fn xwing_decapsulation_refuses_a_non_contributory_enc() {
+        let (secret, public) = hpke_kem_keypair_with(Kem::XWing).unwrap();
+        let (mut enc, _) = encapsulate(Kem::XWing, &public).unwrap();
+        let x25519_part = enc.len() - X25519_KEY_LEN;
+        enc[x25519_part..].fill(0);
+        let res = decapsulate(Kem::XWing, &secret, &enc);
+        assert!(matches!(res, Err(Error::Auth)), "{res:?}");
+    }
+
+    /// An X25519 `enc` that is a low-order point (all zeros) is `Auth` at
+    /// decapsulation.
+    #[test]
+    fn x25519_decapsulation_refuses_a_non_contributory_enc() {
+        let (secret, _) = hpke_kem_keypair_with(Kem::X25519).unwrap();
+        let res = decapsulate(Kem::X25519, &secret, &[0u8; HPKE_X25519_ENC_LEN]);
+        assert!(matches!(res, Err(Error::Auth)), "{res:?}");
+    }
 }
