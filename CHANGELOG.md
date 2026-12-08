@@ -75,6 +75,12 @@ is using waits for its turn.
 A review of code, specification and documents by Gemini 4 Neon, made on 0.10.0-rc4 before its
 release, and a second opinion on it by Gemini 4 Hydrogen, are added to the list of reviews.
 
+### Fixed — krypto-cli: `--help` as the value of a flag is that value *(2026-12-08)*
+
+`-h` or `--help` given as the value of a flag made the command print its help and exit 0, so
+`verify --context -h` answered that the signature holds without checking it. Help is now taken
+only where a flag can stand; an unknown or repeated flag before it is exit 2.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

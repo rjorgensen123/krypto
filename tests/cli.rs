@@ -950,6 +950,86 @@ fn a_wrong_call_is_exit_2_and_help_works() {
     );
 }
 
+/// `-h` or `--help` as the value of `--context` is that context, not a
+/// request for help (0.10.0): a signature that does not hold under it is
+/// exit 3, as under any other context.
+#[test]
+fn verify_takes_help_as_the_value_of_context() {
+    let (private, public) = krypto::sign::mldsa65_ed25519_keypair().unwrap();
+    let message = b"a message";
+    let sig = krypto::sign::mldsa65_ed25519_sign(&private, b"my-app/v1", message).unwrap();
+    let (public, sig) = (hex::encode(&public).unwrap(), hex::encode(&sig).unwrap());
+    for context in ["my-app/v2", "-h", "--help"] {
+        let args = [
+            "verify",
+            "--alg",
+            "mldsa65-ed25519",
+            "--public",
+            &public,
+            "--signature",
+            &sig,
+            "--context",
+            context,
+        ];
+        let out = run(&args, message);
+        assert_eq!(out.code, 3, "{context}: {}", out.stderr);
+        assert!(out.stdout.is_empty(), "{context}: {}", text(&out));
+    }
+}
+
+/// `keyid --key-file -h` reads the file named `-h` (0.10.0): in a directory
+/// without it, that is an i/o error, exit 1, not the help.
+#[test]
+fn keyid_reads_a_key_file_named_help() {
+    let dir = std::env::temp_dir().join(format!("krypto-cli-{}-no-key", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = cli()
+        .current_dir(&dir)
+        .args(["keyid", "--key-file", "-h"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("i/o error"), "{stderr}");
+    assert!(out.stdout.is_empty(), "the help or a key id was printed");
+}
+
+/// A flag the command does not take before `--help` is a wrong call (0.10.0):
+/// exit 2, told by its position, and no help.
+#[test]
+fn an_unknown_flag_before_help_is_a_wrong_call() {
+    let out = run(&["verify", "--bogus", "--help"], b"");
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("argument 2 is not a flag `verify` takes"),
+        "{}",
+        out.stderr
+    );
+    assert!(out.stdout.is_empty(), "{}", text(&out));
+}
+
+/// `--help` or `-h` where a flag can stand prints the command's help, exit 0:
+/// right after the command, and after a flag and its value.
+#[test]
+fn help_where_a_flag_can_stand_is_help() {
+    let calls: [&[&str]; 3] = [
+        &["verify", "--help"],
+        &["verify", "-h"],
+        &["verify", "--alg", "ed25519", "--help"],
+    ];
+    for args in calls {
+        let out = run(args, b"");
+        assert_eq!(out.code, 0, "{args:?}: {}", out.stderr);
+        assert!(
+            text(&out).starts_with("usage: krypto-cli verify"),
+            "{args:?}: {}",
+            text(&out)
+        );
+    }
+}
+
 /// An argument that is not UTF-8 is a wrong call (0.9.0): exit 2, nothing on
 /// stdout, and its readable part is not repeated back, as a word or as the
 /// value of a flag.

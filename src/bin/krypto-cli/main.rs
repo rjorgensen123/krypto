@@ -135,7 +135,8 @@ fn utf8_args(args: impl Iterator<Item = OsString>) -> Result<Vec<String>, Fail> 
 }
 
 /// The command and its flags, checked before anything is read. `help` is set
-/// when `--help` or `-h` follows the command.
+/// when `--help` or `-h` follows the command where a flag can stand; as the
+/// value of a flag, it is that value (0.10.0).
 struct Args {
     command: String,
     flags: Vec<(String, String)>,
@@ -177,20 +178,20 @@ fn parse(argv: Vec<String>) -> Result<Args, Fail> {
             COMMANDS.join(", ")
         )));
     }
-    let rest: Vec<String> = argv.collect();
-    if rest.iter().any(|a| is_help(a)) {
-        return Ok(Args {
-            command,
-            flags: Vec::new(),
-            help: true,
-        });
-    }
-    let mut argv = rest.into_iter();
     let allowed = flags_of(&command);
     let mut flags: Vec<(String, String)> = Vec::new();
     let mut position = 1;
     while let Some(flag) = argv.next() {
         position += 1;
+        // Help only where a flag can stand; where a flag expects its value,
+        // `-h` or `--help` is that value (0.10.0).
+        if is_help(&flag) {
+            return Ok(Args {
+                command,
+                flags: Vec::new(),
+                help: true,
+            });
+        }
         if !allowed.contains(&flag.as_str()) {
             let takes = if allowed.is_empty() {
                 "no flags".to_string()

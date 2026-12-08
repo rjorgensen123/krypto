@@ -33,7 +33,11 @@ krypto-cli bench                                                           # Arg
 | `bench` | → the time per Argon2id preset, and per seal and open, on this machine |
 
 `krypto-cli --help` lists the commands and the exit codes, and `krypto-cli <command> --help`
-explains one command and its flags. Data goes in on stdin and out on stdout, and stdin is bounded
+explains one command and its flags. *(0.10.0)* The arguments after the command are read in
+order: `--help` or `-h` asks for help where a flag can stand, as the value of a flag it is that
+value, and an argument before it that is not a flag the command takes, or a flag given twice, is
+exit `2`.
+Data goes in on stdin and out on stdout, and stdin is bounded
 at 64 MiB; *(0.10.0)* for `open` at the largest blob the library makes, `MAX_DATA_BYTES` + 86
 bytes, so `open` takes every blob `seal` makes, and for `inspect` at the largest HPKE envelope,
 `hpke::MAX_HPKE_ENVELOPE_BYTES` (`MAX_DATA_BYTES` + 1147 bytes), which is larger than the largest
