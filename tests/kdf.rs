@@ -361,6 +361,64 @@ fn a_named_pipe_without_a_writer_makes_the_read_wait() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Open the FIFO for writing once a reader has it open, write `key` in pieces
+/// of `piece` bytes with a pause after each, and close. The open is tried
+/// again, as in `deliver_key`, for at most 10 s.
+#[cfg(unix)]
+fn deliver_key_in_pieces(fifo: &std::path::Path, key: &[u8], piece: usize) {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut writer = loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(fifo)
+        {
+            Ok(writer) => break writer,
+            Err(e) if e.raw_os_error() == Some(libc::ENXIO) => {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no reader opened the FIFO {} within 10 s",
+                    fifo.display()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => panic!("cannot open the FIFO {} for writing: {e}", fifo.display()),
+        }
+    };
+    for chunk in key.chunks(piece) {
+        writer.write_all(chunk).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+/// A key a writer delivers through a named pipe in several small writes is
+/// read whole: the read goes on until the writer closes, not only until the
+/// first piece.
+#[cfg(unix)]
+#[test]
+fn a_key_delivered_through_a_pipe_in_small_pieces_is_read_whole() {
+    let key: [u8; 64] = std::array::from_fn(|i| (i as u8) ^ 0xA5);
+    let expected = MasterKey::from_bytes(krypto::SecretBuf::from_vec(key.to_vec()).unwrap())
+        .unwrap()
+        .key_id()
+        .unwrap();
+    let dir = kdf_dir("pipe-pieces");
+    let fifo = dir.join("key.fifo");
+    make_fifo(&fifo);
+    let writer = {
+        let fifo = fifo.clone();
+        std::thread::spawn(move || deliver_key_in_pieces(&fifo, &key, 4))
+    };
+    let (reader, outcome) = read_key_in_thread(&fifo);
+    let key_id = outcome_within_time_limit(&outcome, &fifo).unwrap();
+    assert_eq!(key_id, expected, "the key from the pipe is not the key");
+    reader.join().unwrap();
+    writer.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A directory is `Io`.
 #[test]
 fn a_directory_as_the_key_file_is_io() {

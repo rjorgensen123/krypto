@@ -90,26 +90,36 @@ impl MasterKey {
     /// accepted: the call waits until a writer has delivered the key and closed.
     pub fn from_secret_file(path: impl AsRef<std::path::Path>) -> Result<Self, Error> {
         use std::io::Read;
-        let f = std::fs::File::open(path)?;
-        // Read up to MAX+1 to detect "too big" without reading an enormous file.
-        // The room is there from the start, so the read never moves the bytes
-        // to a bigger buffer and leaves the old one behind, and `Zeroizing`
-        // wipes them on every way out, a failed read included (0.7.2).
-        let mut bytes = Zeroizing::new(Vec::with_capacity(MAX_MASTER_KEY_BYTES + 1));
-        f.take(MAX_MASTER_KEY_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() < 32 {
+        let mut f = std::fs::File::open(path)?;
+        // Read up to MAX+1 bytes to detect "too big" without reading an
+        // enormous file. The bytes go into a buffer of krypto's own with a
+        // fixed size, read by read, so nothing can move them to a bigger
+        // buffer and leave the old one behind, and `Zeroizing` wipes it on
+        // every way out, a failed read included (0.10.0).
+        let mut buf = Zeroizing::new(vec![0u8; MAX_MASTER_KEY_BYTES + 1].into_boxed_slice());
+        let mut len = 0usize;
+        while len < buf.len() {
+            match f.read(&mut buf[len..]) {
+                Ok(0) => break,
+                Ok(n) => len = len.saturating_add(n),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if len < 32 {
             return Err(Error::Format(format!(
-                "master key must be at least 32 bytes, got {}",
-                bytes.len()
+                "master key must be at least 32 bytes, got {len}"
             )));
         }
-        if bytes.len() > MAX_MASTER_KEY_BYTES {
+        if len > MAX_MASTER_KEY_BYTES {
             return Err(Error::Format(format!(
                 "master key file is too big (> {MAX_MASTER_KEY_BYTES} bytes)"
             )));
         }
-        let key = SecretBuf::from_vec(std::mem::take(&mut *bytes))?;
+        let key = SecretBuf::fill_with(len, |out| {
+            out.copy_from_slice(&buf[..len]);
+            Ok(())
+        })?;
         Ok(MasterKey { key })
     }
 

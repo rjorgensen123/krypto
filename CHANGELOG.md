@@ -99,6 +99,13 @@ X-Wing and for X25519, and replace a test that passed with or without the check.
 tests call `prctl` with `unsigned long` arguments, and a stored password hash of 10 and of 64
 bytes is tested as read.
 
+### Changed — `MasterKey::from_secret_file` reads into a buffer of fixed size *(2026-12-09)*
+
+The key file was read with the standard library's `read_to_end` into a vector that was sized
+not to grow, which the standard library does not promise. The file is now read in a loop into a
+buffer that cannot grow and is wiped, and copied from there into locked memory. What a caller
+meets is unchanged.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
