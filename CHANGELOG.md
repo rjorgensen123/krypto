@@ -70,6 +70,11 @@ describes. Their wording is still being gone through; what they specify is uncha
 thread stood still meanwhile. They now release it. A thread that calls a store another thread
 is using waits for its turn.
 
+### Changed — `docs/Reviews.md` lists a review of 0.10.0-rc4 *(2026-12-08)*
+
+A review of code, specification and documents by Gemini 4 Neon, made on 0.10.0-rc4 before its
+release, and a second opinion on it by Gemini 4 Hydrogen, are added to the list of reviews.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

@@ -15,6 +15,8 @@ krypto has been reviewed by AI models. These are not audits by a security firm.
 | 2026-11-20 | Mistral Vibe, mistral-large-4-0 | 0.9.0, before release | code review |
 | 2026-11-20 | Claude Fable 5.2 with Claude Opus 5.5 agents | 0.9.0, before release | code review |
 | 2026-11-21 | Gemini | 0.9.1, before release | security audit |
+| 2026-12-07 | Gemini 4 Neon | 0.10.0-rc4, before release | code, spec and docs review, read only |
+| 2026-12-07 | Gemini 4 Hydrogen | 0.10.0-rc4, before release | second opinion on the review above, read only |
 
 Earlier versions were also reviewed by DeepSeek, Qwen, Gemini and Fable.
 
