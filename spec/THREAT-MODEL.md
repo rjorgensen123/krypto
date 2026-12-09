@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Status:** draft · **Spec version:** 0.6 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.7 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each
@@ -92,8 +92,10 @@ one master key, also across installations; and that a store is there, from its l
   same master key opens, and so does a copy from before a rotation to the same master key.
 
 **The answer a change gives.** In a blob and in an HPKE envelope every change past the magic
-is `Auth`, except data made larger than its size limit; there, and outside these two, a writer
-can sometimes get another answer (SPEC-answers lists where). A caller that stores krypto's data where others can
+is `Auth`, except data made larger than its size limit (SPEC-answers, section 5) and, under an
+open of an envelope that names its algorithms, an id changed to another algorithm krypto knows;
+there, and outside these two, a writer can sometimes get another answer (SPEC-answers lists
+where). A caller that stores krypto's data where others can
 write treats an unexpected `Format`, `WrongKey` or `Io` on data it wrote itself as a warning.
 
 What krypto does not detect:
@@ -339,3 +341,4 @@ Outside krypto:
 | 0.4 | 2026-12-06 | Where an X-Wing private key is while its public key is given |
 | 0.5 | 2026-12-06 | A secret the caller makes in place among what goes straight into protected memory |
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA too |
+| 0.7 | 2026-12-09 | The answer a change gives: an HPKE envelope over the limit for its KEM is `Auth`, and an id changed under an open that names its algorithms is among the exceptions |

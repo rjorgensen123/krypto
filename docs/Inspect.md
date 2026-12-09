@@ -30,8 +30,10 @@ The exit code is `0` when it has said what something is, also `not recognized`; 
 blob whose header names a format version or an algorithm krypto does not know, *(0.9.0)* for one
 that starts with `FAFN` but is cut short of its 54-byte header, as for `open`, *(0.9.0)* for a
 version 2 store file cut short of its 109-byte header, and *(0.10.0)* for a krypto HPKE envelope
-that starts with `FAFH` but is cut short of its 11-byte header, of its `enc` or of its tag, or
-whose header names a version or an id krypto does not know, as for `hpke_open`; `1` when stdin
+that starts with `FAFH` but is cut short of its 11-byte header, of its `enc` or of its tag, whose
+header names a version or an id krypto does not know, or that is longer than the KEM its header
+names allows (64 MiB and 59 bytes for X25519; the report gives its length and says it is too
+large), as for `hpke_open`; `1` when stdin
 cannot be read or stdout cannot be written, as when the reader of a pipe is gone, *(0.9.0)* when
 a DER structure it reads or an OpenPGP input holds more than 4096 elements, or *(0.10.0)* for a
 krypto blob larger than the largest blob, 64 MiB and 86 bytes, which the library answers with

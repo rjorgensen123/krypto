@@ -111,19 +111,62 @@ fn an_envelope_over_the_limit_is_format() {
 }
 
 /// Once the header names X25519, the limit is the largest plaintext with the
-/// header, X25519's 32-byte `enc` and the tag: one byte more is `Format`,
-/// though it is within `MAX_HPKE_ENVELOPE_BYTES`.
+/// header, X25519's 32-byte `enc` and the tag: one byte more is `Auth`
+/// (0.10.0), since it is within `MAX_HPKE_ENVELOPE_BYTES` and krypto seals no
+/// such envelope. The limit is checked before `info`, so an empty `info`, which
+/// is `Format`, still gives `Auth` here.
 #[test]
-fn an_x25519_envelope_over_its_limit_is_format() {
+fn an_x25519_envelope_over_its_limit_is_auth() {
     let limit = MAX_DATA_BYTES + 11 + 32 + 16;
     let (recipient_secret, _) = x25519_keypair().unwrap();
     let mut long = vec![0u8; limit + 1];
     long[..HPKE_HEADER_LEN].copy_from_slice(&header(HPKE_KEM_X25519_ID));
     assert!(long.len() <= MAX_HPKE_ENVELOPE_BYTES);
-    assert!(matches!(
-        hpke_open(&recipient_secret, b"ctx", b"", &long),
-        Err(Error::Format(_))
-    ));
+    for info in [&b"ctx"[..], b""] {
+        let res = hpke_open(&recipient_secret, info, b"", &long);
+        assert!(matches!(res, Err(Error::Auth)), "info {info:?}: {res:?}");
+    }
+}
+
+/// A sealed X-Wing envelope one byte over the X25519 limit, with its `kem_id`
+/// changed to X25519, is `Auth` from `hpke_open`, from `hpke_open_with` named
+/// X25519 and from `hpke_upgrade` (0.10.0): the changed header cannot turn the
+/// alarm into `Format`. The plaintext is zeros in locked memory, made in place.
+#[test]
+fn an_x_wing_envelope_named_x25519_over_its_limit_is_auth() {
+    let x25519_limit = MAX_DATA_BYTES + 11 + 32 + 16;
+    let (private, public) = hpke_kem_keypair().unwrap();
+    let plaintext = SecretBuf::fill_with(x25519_limit + 1 - (11 + 1120 + 16), |_| Ok(())).unwrap();
+    let mut envelope = hpke_seal(&public, b"ctx", b"", &plaintext).unwrap();
+    drop(plaintext);
+    assert_eq!(envelope.len(), x25519_limit + 1);
+    assert_eq!(&envelope[5..7], &HPKE_KEM_XWING_ID.to_be_bytes());
+    envelope[5..7].copy_from_slice(&HPKE_KEM_X25519_ID.to_be_bytes());
+
+    for (what, res) in [
+        (
+            "hpke_open",
+            hpke_open(&private, b"ctx", b"", &envelope).map(drop),
+        ),
+        (
+            "hpke_open_with",
+            hpke_open_with(
+                Kem::X25519,
+                Aead::Aes256Gcm,
+                &private,
+                b"ctx",
+                b"",
+                &envelope,
+            )
+            .map(drop),
+        ),
+        (
+            "hpke_upgrade",
+            hpke_upgrade(&private, &public, b"ctx", b"", &envelope).map(drop),
+        ),
+    ] {
+        assert!(matches!(res, Err(Error::Auth)), "{what}: {res:?}");
+    }
 }
 
 /// Cut short inside the header, inside `enc` or inside the tag is `Auth`, as

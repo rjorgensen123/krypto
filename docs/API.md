@@ -1020,15 +1020,19 @@ secret, and an envelope sealed to the X-Wing key of all zeros could be opened by
 shorter than 4 bytes or not starting with `FAFH`, `Format`; cut short of the 11-byte header,
 `Auth`; a version other than 1, `Auth`; a `kem_id`, `kdf_id` or `aead_id` not in its list —
 AES-128-GCM (0x0001) and ChaCha20Poly1305 (0x0003) among them — `Auth`; longer than
-`MAX_DATA_BYTES` with the header, the `enc` of the named KEM and the tag, `Format`, so an X25519
-envelope is refused 1088 bytes below `MAX_HPKE_ENVELOPE_BYTES`; `info` empty or over its limit,
-or `aad` over its limit, `Format`; cut short of the `enc` of the named KEM, `Auth`;
-a body after `enc` shorter than the tag, `Auth`. After those, a private key of the wrong length
-for the named KEM is `Format`, and a non-contributory `enc`, a changed header, `enc` or body, a
-wrong key, or an `info` or `aad` other than at sealing is `Auth`. So what is not an envelope at
-all, or is larger than an envelope can be, is `Format`, and past the magic every other fault of
-the envelope is `Auth`, as for a blob: whoever changes an envelope cannot choose an answer that
-raises no alarm. `Auth` carries no message, so it does not say which fault it was;
+`MAX_DATA_BYTES` with the header, the `enc` of the named KEM and the tag, *(0.10.0)* `Auth`, since
+krypto seals no such envelope and one within `MAX_HPKE_ENVELOPE_BYTES` has been changed, its
+`kem_id` or its length (the largest X25519 envelope is 1088 bytes below
+`MAX_HPKE_ENVELOPE_BYTES`, and a longer one is refused); `info` empty or over its limit, or `aad` over its limit, `Format`; cut
+short of the `enc` of the named KEM, `Auth`; a body after `enc` shorter than the tag, `Auth`.
+After those, a private key of the wrong length for the named KEM is `Format`, and a
+non-contributory `enc`, a changed header, `enc` or body, a wrong key, or an `info` or `aad` other
+than at sealing is `Auth`. So what is not an envelope at all, or is over
+`MAX_HPKE_ENVELOPE_BYTES`, is `Format`, and past the magic every other fault of the envelope is
+`Auth`, as for a blob: whoever changes an envelope past its magic, and leaves it within
+`MAX_HPKE_ENVELOPE_BYTES`, cannot choose an answer that raises no alarm, except at
+`hpke_open_with`, where an id changed to another algorithm krypto knows is `Format`. `Auth`
+carries no message, so it does not say which fault it was;
 `krypto-cli inspect` shows what a header names. The messages of `Format` carry lengths, ids and
 algorithm names only.
 
@@ -1255,8 +1259,8 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
 | `Hardening` | a protection step or the environment failed: locked or protected memory, randomness, process hardening, Argon2 failing in `password::hash`, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.9.0)* Also `close_inherited_fds` when it finds the random source closed, and every request for random bytes after that: call it before anything asks for random bytes |
-| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over its limit, or over the limit for the KEM its header names; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
-| `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed. *(0.10.0)* Any change to an HPKE envelope past its `FAFH` magic — cut short of its header, its `enc` or its tag, or a version or an algorithm id krypto does not know, included — that leaves it within its size limits, except at `hpke_open_with` an id changed to another algorithm krypto knows; and the wrong private key |
+| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over `MAX_HPKE_ENVELOPE_BYTES`; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
+| `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed. *(0.10.0)* Any change to an HPKE envelope past its `FAFH` magic — cut short of its header, its `enc` or its tag, a version or an algorithm id krypto does not know, or longer than the KEM its header names allows, included — that leaves it within `MAX_HPKE_ENVELOPE_BYTES`, except at `hpke_open_with` an id changed to another algorithm krypto knows; and the wrong private key |
 | `KeyNotFound` | the name does not exist in the store |
 | `WrongKey` | the key does not fit *(0.5.0)*. *(0.9.0)* At the open of a v2 store file: the master key does not fit the file; a changed salt or `key_check` gives the same answer, so a caller that knows its key is the right one treats it as a changed file. No blob function returns it: a blob opened with a key of another generation is `Auth`. It is also the answer for a caller's own code that routes blobs between key generations |
 | `Rollback { file_counter, min_counter }` | *(0.9.0)* only from `SecretStore::open_with_min_counter`: a v2 store file whose `counter` (`file_counter`) is below the caller's minimum (`min_counter`) — an older copy of the file may have been put back. Distinct from `Auth`, which means the content itself does not verify |
@@ -1264,9 +1268,9 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 No variant carries key material or plaintext.
 
 *(0.9.0)* In a blob every change past the magic is `Auth`, except a blob made larger than its
-limit. *(0.10.0)* So it is in an HPKE envelope, except an envelope made larger than its limit
-and, at `hpke_open_with`, an id changed to another algorithm krypto offers, which are `Format`.
-Outside
+limit. *(0.10.0)* So it is in an HPKE envelope, except an envelope made larger than
+`MAX_HPKE_ENVELOPE_BYTES` and, at `hpke_open_with`, an id changed to another algorithm krypto
+offers, which are `Format`. Outside
 these two, a writer of stored data can sometimes get another answer: `Format` for a store file with
 a changed magic or version byte, or cut to less than those five bytes, a v1 file cut short or
 broken, or a PHC string changed until it no longer reads; `WrongKey` for a changed salt or

@@ -400,10 +400,11 @@ envelope = hpke.hpke_seal(recipient_pub, b"my-app/envelope/v1", b"aad", secret)
 pt = hpke.hpke_open(recipient_priv, b"my-app/envelope/v1", b"aad", envelope)
 ```
 
-*(0.10.0)* A changed envelope raises `AuthError`, as a changed blob does: one cut short, or whose
-header names a version or an algorithm krypto does not know, too. Data that is not an envelope at
-all (shorter than 4 bytes, or not starting with `FAFH`) raises `FormatError`, and so does an
-envelope over its size limit.
+*(0.10.0)* A changed envelope raises `AuthError`, as a changed blob does: one cut short, one whose
+header names a version or an algorithm krypto does not know, or one longer than the KEM its header
+names allows, too. Data that is not an envelope at all (shorter than 4 bytes, or not starting with
+`FAFH`) raises `FormatError`, and so does an envelope over `hpke.MAX_HPKE_ENVELOPE_BYTES`, the size
+limit of every envelope.
 
 A new key pair is for X-Wing, the newest KEM; an upgrade seals an envelope again to such a key.
 Continuing the first example:
@@ -415,7 +416,8 @@ pt = hpke.hpke_open(new_priv, b"my-app/envelope/v1", b"aad", upgraded)
 ```
 
 To hold to one algorithm, name it; `hpke_open_with` raises `FormatError` for an envelope that
-names another. Again continuing the first example:
+names another algorithm krypto knows, and `AuthError` for one with an id krypto does not know, as
+`hpke_open` does. Again continuing the first example:
 
 ```python
 info = b"my-app/envelope/v1"

@@ -71,7 +71,8 @@ magic (4) | version (1) | kem_id (2) | kdf_id (2) | aead_id (2) | enc | cipherte
 - Plaintext limit: the same maximum as blobs. An envelope longer than that limit plus the
   header, the longest `enc` and the tag is a format error, checked first (SPEC-answers). Once
   the header has named the KEM, an envelope longer than that KEM allows for the largest
-  plaintext is a format error too, before anything is decrypted.
+  plaintext is an authentication error, before anything is decrypted: krypto seals no such
+  envelope, so it has been changed, its KEM id or its length.
 
 ### 2.1 Which algorithm is used: the newest by default, an upgrade, or a named one
 
@@ -146,13 +147,18 @@ someone has already recorded is as exposed as it was (section 4).
   error, as every fault of the new key is (section 2.1). When opening, it is the X25519 part
   of `enc` that is checked, and a non-contributory one is an authentication error.
 - What is not an envelope at all is a format error: data that does not start with krypto's
-  magic or is too short to carry it, and data over the limit. Everything after the magic is an
-  authentication error, as for a blob (SPEC-answers): an envelope cut short of its header, its
-  `enc` or its tag, an unknown version or algorithm id, any changed byte, and a key that does
-  not fit. Whoever changes an envelope can therefore not choose an answer other than the one
-  that raises the alarm. The error does not say which of these it was; the command-line tool
-  shows what a header names. No input makes the library panic; no error carries key material
-  or plaintext (SPEC-answers).
+  magic or is too short to carry it, and data over the limit of every envelope (section 2).
+  Everything after the magic is an authentication error, as for a blob (SPEC-answers): an
+  envelope cut short of its header, its `enc` or its tag, an unknown version or algorithm id,
+  an envelope longer than the KEM its header names allows, any changed byte, and a private key
+  of the right length that does not open it. A private key of the wrong length is the caller's
+  own input and a format error. Under an open that names its algorithms, an envelope that names
+  others krypto knows is a format error too (section 2.1). Whoever changes an envelope past its
+  magic can therefore not choose an answer other than the one that raises the alarm, except by
+  making it larger than every envelope, or, under an open that names its algorithms, by
+  changing an id to another algorithm krypto knows. The error does not say which of these it
+  was; the command-line tool shows what a header names. No input makes the library panic; no
+  error carries key material or plaintext (SPEC-answers).
 - Base mode authenticates **no one** (RFC 9180 §9.1.2, §9.8): whoever holds the recipient's
   public key can seal. There is no replay protection and no forward secrecy against compromise
   of the recipient's private key (§9.7.3, §9.7.4). The caller authenticates the peer's public

@@ -114,6 +114,14 @@ function below, as in the other modules. Also: `hpke_upgrade` overwrites the sta
 refuses the new key, the X-Wing shared secret goes straight into locked memory, and krypto-py's
 `expose` and `expose_str` make no copy of their own of the secret.
 
+### ⚠ Changed — HPKE: an envelope over the limit for its KEM is `Auth` *(2026-12-09)*
+
+An envelope within `MAX_HPKE_ENVELOPE_BYTES` but longer than the KEM its header names allows
+answered `Format`, so a changed `kem_id` on a large X-Wing envelope chose that answer. It now
+answers `Auth` from `hpke_open`, `hpke_open_with` and `hpke_upgrade`, and `krypto-cli inspect`
+shows it as changed. ⚠ A caller that tells `Auth` from `Format` gets the new answer for such an
+envelope. Over `MAX_HPKE_ENVELOPE_BYTES` is `Format` as before.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

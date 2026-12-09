@@ -274,12 +274,13 @@ fn help_of(command: &str) -> &'static str {
              format version or an algorithm krypto does not know, or whose header is cut\n\
              short, is exit 3, as for open, and so is a version 2 store file whose header\n\
              is cut short, and a krypto HPKE envelope that is cut short of its header,\n\
-             its enc or its tag, or whose header names a version or an algorithm krypto\n\
-             does not know, as for hpke_open. More than 4096 elements in one DER structure\n\
-             it reads, or more than 4096 OpenPGP packets, is exit 1 with no report; a\n\
-             krypto blob larger than the largest blob is exit 1 after a report that says\n\
-             so. An OID of more than 4096 arcs is shown as too long. docs/Inspect.md\n\
-             lists what it knows."
+             its enc or its tag, whose header names a version or an algorithm krypto\n\
+             does not know, or that is longer than the KEM its header names allows, as\n\
+             for hpke_open. More than 4096 elements in one DER structure it reads, or\n\
+             more than 4096 OpenPGP packets, is exit 1 with no report; a krypto blob\n\
+             larger than the largest blob is exit 1 after a report that says so. An OID\n\
+             of more than 4096 arcs is shown as too long. docs/Inspect.md lists what it\n\
+             knows."
         }
         "keyid" => {
             "usage: krypto-cli keyid --key-file <file>\n\

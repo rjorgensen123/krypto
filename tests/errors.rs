@@ -73,7 +73,7 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
         ),
         (
             hpke::hpke_open(&recipient, b"ctx/v1", b"aad", &over_kem_limit).unwrap_err(),
-            "format error",
+            "authentication failure",
         ),
         (
             hpke::hpke_seal(&recipient_public[..31], b"ctx/v1", b"aad", &secret).unwrap_err(),

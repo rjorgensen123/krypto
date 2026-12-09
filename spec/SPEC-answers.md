@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Status:** draft · **Spec version:** 0.4 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.5 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -71,11 +71,13 @@ format:
 - **A blob** (SPEC-blob). Not a blob at all, or larger than a blob can be, is `Format`.
   Everything after the magic is `Auth`: a blob cut short, an unknown version or algorithm, any
   changed byte, and a key that does not fit, which cannot be told from a change.
-- **An HPKE envelope** (SPEC-hpke). As for a blob: not an envelope at all, or larger than an
-  envelope can be, is `Format`, and everything after the magic is `Auth`: an envelope cut
-  short, an unknown version or algorithm id, any changed byte, and a key that does not fit.
-  An open that names its algorithms answers `Format` for an envelope that names others it
-  knows, as a store opened with a named version does.
+- **An HPKE envelope** (SPEC-hpke). As for a blob: not an envelope at all, or larger than any
+  envelope can be (section 5), is `Format`, and everything after the magic is `Auth`: an
+  envelope cut short, an unknown version or algorithm id, an envelope longer than the KEM its
+  header names allows, any changed byte, and a private key of the right length that does not
+  open it. A private key of the wrong length is the caller's own input, and `Format`. An open
+  that names its algorithms answers `Format` for an envelope that names others it knows, as a
+  store opened with a named version does.
 - **A store file** (SPEC-secretstore). An unknown version byte is `Format`: krypto does not
   know how a version it has never seen authenticates itself. A version 1 file has nothing that
   covers the file as a whole, so a cut or malformed version 1 file is `Format`. In a version 2
@@ -94,7 +96,7 @@ what would be `Auth` into another answer:
 | Change | Answer |
 |---|---|
 | a blob made larger than its size limit, with a changed magic, or cut to less than its magic | `Format` |
-| an HPKE envelope made larger than its size limit, with a changed magic, or cut to less than its magic; and, under an open that names its algorithms, with an id changed to another algorithm krypto offers | `Format` |
+| an HPKE envelope made larger than its size limit in section 5, with a changed magic, or cut to less than its magic; and, under an open that names its algorithms, with an id changed to another algorithm krypto offers | `Format` |
 | a store file with a changed magic, cut to less than its magic and version, of an unknown version or another version than the open names, over its size limit, or replaced by a directory, a named pipe or a device | `Format` |
 | a broken version 1 store file, an entry that is no longer a blob included | `Format` |
 | a password hash changed until it no longer reads, or cut so that its salt or its hash is gone | `Format` |
@@ -168,3 +170,4 @@ Outside krypto: none.
 | 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |
 | 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |
 | 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
+| 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format` |

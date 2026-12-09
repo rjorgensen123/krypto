@@ -28,13 +28,14 @@ mod text;
 /// What `inspect` found: a name and the facts about it. `changed` is set for a
 /// krypto blob whose header names a format version or an algorithm krypto does
 /// not know, or whose header is cut short (0.9.0), which is exit 3, as for
-/// `open`, and for a krypto HPKE envelope cut short past its magic or whose
-/// header names a version or an algorithm krypto does not know, which is
-/// `Auth` at `hpke_open` (0.10.0). `too_deep` is set where the depth limit kept
-/// `inspect` from unwrapping further, and the report says so (0.8.2).
-/// `refused` holds the library's `Format` answer for a krypto blob larger than
-/// the largest blob: the report says the blob is too large, and the command
-/// ends with that error, exit 1 (0.10.0).
+/// `open`, and for a krypto HPKE envelope cut short past its magic, whose
+/// header names a version or an algorithm krypto does not know, or longer than
+/// the KEM its header names allows, which is `Auth` at `hpke_open` (0.10.0).
+/// `too_deep` is set where the depth limit kept `inspect` from unwrapping
+/// further, and the report says so (0.8.2). `refused` holds the library's
+/// `Format` answer for a krypto blob larger than the largest blob: the report
+/// says the blob is too large, and the command ends with that error, exit 1
+/// (0.10.0).
 pub struct Finding {
     pub what: String,
     pub facts: Vec<(&'static str, String)>,
@@ -387,7 +388,8 @@ fn hpke_id(id: u16, name: Option<&str>) -> String {
 /// ids are shown, `enc`, the ciphertext and the tag only by their lengths. What
 /// is wrong is said, and the envelope is flagged changed where `hpke_open`
 /// answers `Auth` without a key: cut short of the header, of `enc` or of the
-/// tag, or an unknown version or id, as a blob is (0.10.0).
+/// tag, an unknown version or id, or longer than the named KEM allows, as a
+/// blob is (0.10.0).
 fn hpke_envelope(input: &[u8]) -> Option<Finding> {
     // The layout version: the only one krypto writes and reads.
     const VERSION: u8 = 1;
@@ -432,6 +434,18 @@ fn hpke_envelope(input: &[u8]) -> Option<Finding> {
         return Some(changed(found));
     };
     let (enc_len, tag_len) = (*enc_len, *tag_len);
+    // Longer than the largest plaintext allows for the KEM the header names:
+    // `Auth` at `hpke_open`, since krypto seals no such envelope (0.10.0).
+    let kem_limit = krypto::MAX_DATA_BYTES + HPKE_HEADER_LEN + enc_len + tag_len;
+    if input.len() > kem_limit {
+        return Some(changed(found.fact(
+            "bytes",
+            format!(
+                "{}, too large: an envelope for this KEM is at most {kem_limit}",
+                input.len()
+            ),
+        )));
+    }
     if rest.len() < enc_len {
         return Some(changed(found.fact("enc", cut_short(rest.len(), enc_len))));
     }

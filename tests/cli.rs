@@ -350,6 +350,34 @@ fn inspect_of_a_cut_or_unknown_hpke_envelope_follows_hpke_open() {
     }
 }
 
+/// `inspect` reports an HPKE envelope longer than the KEM its header names
+/// allows as too large, and flags it changed (0.10.0): `hpke_open` answers
+/// `Auth` for it, so the exit code is 3. The input is the header of an X25519
+/// envelope followed by zeros, one byte over the X25519 limit.
+#[test]
+fn inspect_of_an_hpke_envelope_over_the_limit_for_its_kem_follows_hpke_open() {
+    let limit = krypto::MAX_DATA_BYTES + 11 + 32 + 16;
+    let mut input = hpke_envelope(krypto::hpke::Kem::X25519);
+    input.truncate(11);
+    input.resize(limit + 1, 0);
+    let out = run(&["inspect"], &input);
+    let r = text(&out);
+    assert_eq!(out.code, 3, "{r}");
+    let holds = format!(
+        "bytes       {}, too large: an envelope for this KEM is at most {limit}",
+        limit + 1
+    );
+    assert!(
+        r.starts_with("krypto HPKE envelope") && r.lines().any(|l| l.trim_start() == holds),
+        "no {holds}: {r}"
+    );
+    assert!(
+        out.stderr.contains("authentication failure"),
+        "{}",
+        out.stderr
+    );
+}
+
 /// `inspect` names the hybrid signature's public key (1984 bytes) and
 /// signature (3373 bytes), and an X-Wing public key (1216 bytes), by their
 /// length only (0.10.0).

@@ -48,13 +48,13 @@
 //! shared secret and the traffic key are held in locked memory. Data that is
 //! not an envelope at all, shorter than the 4-byte magic or not starting with
 //! `FAFH`, is [`Error::Format`], and so is an envelope larger than an envelope
-//! can be: over [`MAX_HPKE_ENVELOPE_BYTES`], or over the limit for the KEM its
-//! header names. Past the magic, every other fault of an envelope is
-//! [`Error::Auth`], as for a blob: cut short of its header, its `enc` or its
-//! tag, an unknown version or algorithm id, or any changed byte; so is the
-//! wrong private key. The caller's own input out of bounds is `Format`, and so
-//! is an envelope that names other algorithms krypto knows than
-//! [`hpke_open_with`] is given. No input makes the library panic.
+//! can be: over [`MAX_HPKE_ENVELOPE_BYTES`]. Past the magic, every other fault
+//! of an envelope is [`Error::Auth`], as for a blob: cut short of its header,
+//! its `enc` or its tag, an unknown version or algorithm id, over the limit for
+//! the KEM its header names (0.10.0), or any changed byte; so is the wrong
+//! private key. The caller's own input out of bounds is `Format`, and so is an
+//! envelope that names other algorithms krypto knows than [`hpke_open_with`]
+//! is given. No input makes the library panic.
 
 use aes_gcm::aead::{Aead as _, KeyInit, Nonce, Payload};
 use aes_gcm::Aes256Gcm;
@@ -639,14 +639,13 @@ fn seal_envelope(
 /// short of the 11-byte header, `Auth`; a version other than 1, `Auth`; a
 /// `kem_id`, `kdf_id` or `aead_id` not in its list, `Auth`; longer than
 /// [`MAX_DATA_BYTES`] with the header, the `enc` of the named KEM and the tag,
-/// `Format`; `info` empty or over [`MAX_DERIVE_INPUT_BYTES`], or `aad` over
-/// [`MAX_AAD_BYTES`], `Format`; cut short of the `enc` of the named KEM,
+/// `Auth` (0.10.0); `info` empty or over [`MAX_DERIVE_INPUT_BYTES`], or `aad`
+/// over [`MAX_AAD_BYTES`], `Format`; cut short of the `enc` of the named KEM,
 /// `Auth`; a body after `enc` shorter than the tag, `Auth`. Then a private key
 /// of the wrong length for the named KEM is `Format`, and a wrong key, a
 /// non-contributory `enc`, a changed header, `enc` or body, or an `info` or
-/// `aad` other than at sealing is `Auth`. Past the magic, a fault of the
-/// envelope is `Auth`, as for a blob, except an envelope over the limit for
-/// its KEM.
+/// `aad` other than at sealing is `Auth`. Past the magic, every fault of an
+/// envelope within [`MAX_HPKE_ENVELOPE_BYTES`] is `Auth`, as for a blob.
 pub fn hpke_open(
     recipient_secret: &SecretBuf,
     info: &[u8],
@@ -759,9 +758,10 @@ fn read_envelope<'a>(
             "not a krypto HPKE envelope: wrong magic (not FAFH)".into(),
         ));
     }
-    // Past the magic, a header cut short, an unknown version or id, and an
-    // `enc` cut short are changes to an envelope: `Auth`, as for a blob, so
-    // whoever made them does not choose the answer.
+    // Past the magic, a header cut short, an unknown version or id, an
+    // envelope over the limit for its KEM (0.10.0), and an `enc` cut short are
+    // changes to an envelope: `Auth`, as for a blob, so whoever made them does
+    // not choose the answer.
     if envelope.len() < HPKE_HEADER_LEN {
         return Err(Error::Auth);
     }
@@ -798,14 +798,12 @@ fn read_envelope<'a>(
         }
     }
     // The limit for the named KEM: an envelope longer than the largest
-    // plaintext allows is refused before anything is decrypted.
+    // plaintext allows is refused before anything is decrypted. No envelope
+    // krypto seals is over it, so one within `MAX_HPKE_ENVELOPE_BYTES` that is
+    // over it has been changed, its `kem_id` or its length: `Auth` (0.10.0).
     let kem_limit = MAX_DATA_BYTES + HPKE_HEADER_LEN + suite.kem.enc_len() + suite.aead.tag_len();
     if envelope.len() > kem_limit {
-        return Err(Error::Format(format!(
-            "envelope is {} bytes — max {kem_limit} for kem_id={kem_id:#06x} ({})",
-            envelope.len(),
-            suite.kem.name()
-        )));
+        return Err(Error::Auth);
     }
     suite.check_use(Operation::Open)?;
     check_info(info)?;
