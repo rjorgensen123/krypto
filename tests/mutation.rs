@@ -291,7 +291,7 @@ fn no_broken_input_makes_krypto_panic() {
     let (_, xw_pub) = hpke::hpke_kem_keypair().unwrap();
     hpke_envelopes.push(hpke::hpke_seal(&xw_pub, b"ctx", b"aad", &sample).unwrap());
     let master_bytes = vec![(0u8..32).collect()];
-    // The rounds follow what a call costs in a debug build, about 7 to 8 s in all.
+    // The rounds follow what a call costs in a debug build, several seconds in all.
     // `password::verify` runs Argon2 (64 MiB or more) whenever its broken input
     // is still a PHC string it accepts, so it has few rounds.
     let targets = vec![

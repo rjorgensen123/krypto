@@ -162,6 +162,11 @@ with plain ML-DSA-65 (FIPS 204, empty context): the private key is PKCS#8 in the
 RFC 9881, the public key and signature as a certificate holds them. Also in Python. The hybrid
 stays the signature for new use.
 
+### Changed — ML-DSA-65 alone in the random-source and locked-memory tests *(2026-12-09)*
+
+The tests of a closed random source and of locked memory that cannot be had now cover
+`mldsa65_keypair` and `mldsa65_sign`.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

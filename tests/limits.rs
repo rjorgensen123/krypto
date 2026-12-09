@@ -11,7 +11,7 @@ use krypto::hpke::{hpke_kem_keypair, hpke_seal, hpke_seal_with, Aead, Kem};
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair, ed25519_sign,
     ed25519_verify, ed25519_verify_relaxed, mldsa65_ed25519_keypair, mldsa65_ed25519_sign,
-    mldsa65_ed25519_verify,
+    mldsa65_ed25519_verify, mldsa65_keypair,
 };
 use krypto::{
     base64, blob_key_id, hex, hmac_sha256, open, open_with_aad, reseal, reseal_with_aad, seal,
@@ -273,10 +273,10 @@ fn working_memory_that_cannot_be_reserved_gives_hardening() {
 }
 
 /// (0.10.0) When locked memory cannot be had, a random secret, a new HPKE key
-/// pair and an HPKE seal answer `LockedMemory`, with the text of the step
-/// that failed. Shown in a forked child whose locked-memory limit is 0
-/// (`RLIMIT_MEMLOCK`); memory locks are not inherited by a child, so it holds
-/// none. Where the limit does not bite (a process with `CAP_IPC_LOCK`, or
+/// pair, an HPKE seal and a new ML-DSA-65 key pair answer `LockedMemory`,
+/// with the text of the step that failed. Shown in a forked child whose
+/// locked-memory limit is 0 (`RLIMIT_MEMLOCK`); memory locks are not
+/// inherited by a child, so it holds none. Where the limit does not bite (a process with `CAP_IPC_LOCK`, or
 /// under AddressSanitizer, whose `mlock` does nothing), an `mlock` of the
 /// child's own succeeds, and the test is skipped.
 #[cfg(all(target_os = "linux", not(miri)))]
@@ -327,6 +327,7 @@ fn locked_memory_that_cannot_be_had_gives_locked_memory() {
                     locked_memory(
                         hpke_seal(&public, b"limits/locked-memory", b"", &plaintext).map(|_| ()),
                     ),
+                    locked_memory(mldsa65_keypair().map(|_| ())),
                 ];
                 match answers.iter().position(|ok| !ok) {
                     None => libc::_exit(0),

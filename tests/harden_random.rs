@@ -42,6 +42,13 @@ const SOURCE_CLOSED: &str = "the random source was closed by close_inherited_fds
 /// What `close_inherited_fds` answers when it finds the source closed.
 const SOURCE_SILENT: &str = "the random source does not answer after the descriptors were closed";
 
+/// The 22 bytes before the seed in an ML-DSA-65 private key: PKCS#8 DER in
+/// the seed form of RFC 9881.
+const MLDSA65_PKCS8_PREFIX: [u8; 22] = [
+    0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04,
+    0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+];
+
 /// One test at a time: a child forked while another test is inside krypto
 /// could inherit a lock that is never released in it.
 fn one_at_a_time() -> MutexGuard<'static, ()> {
@@ -135,8 +142,9 @@ fn random_bytes_work() -> Result<(), String> {
 }
 
 /// `SecretBuf::random`, `random_bytes`, `seal`, `password::hash`, a new hybrid
-/// key pair, a hybrid signature and creating a new store at `store` each
-/// answer `RandomSource`, saying the source was closed.
+/// key pair, a hybrid signature, a new ML-DSA-65 key pair, an ML-DSA-65
+/// signature and creating a new store at `store` each answer `RandomSource`,
+/// saying the source was closed.
 fn every_request_refused(when: &str, store: &Path) -> Result<(), String> {
     let refused = |what: &str, got: Result<(), Error>| match got {
         Err(Error::RandomSource(m)) if m.contains(SOURCE_CLOSED) => Ok(()),
@@ -169,6 +177,13 @@ fn every_request_refused(when: &str, store: &Path) -> Result<(), String> {
     refused(
         "a hybrid signature",
         sign::mldsa65_ed25519_sign(&hybrid_key, b"", b"m").map(|_| ()),
+    )?;
+    let mldsa65_key = SecretBuf::from_vec([&MLDSA65_PKCS8_PREFIX[..], &[7; 32]].concat())
+        .map_err(|e| format!("{e:?}"))?;
+    refused("an ML-DSA-65 key pair", sign::mldsa65_keypair().map(|_| ()))?;
+    refused(
+        "an ML-DSA-65 signature",
+        sign::mldsa65_sign(&mldsa65_key, b"m").map(|_| ()),
     )?;
     refused("a new store", SecretStore::open(store, &mk).map(|_| ()))?;
     Ok(())
