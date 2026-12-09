@@ -65,7 +65,9 @@ the private keys in them are made only for the tests, protect nothing and must n
 ## Part 1: what krypto makes
 
 Tested, against what the crate makes: the krypto blob, the HPKE envelope *(0.10.0)*, the store file
-and the password hash, and the ML-DSA-65 private key, public key and signature. The ECDSA P-256
+and the password hash, and the ML-DSA-65 private key and its public key in a
+SubjectPublicKeyInfo; an ML-DSA-65 public key or signature on its own is named by its length, tested
+with bytes of those lengths. The ECDSA P-256
 private key is tested with a key made by `openssl`. The
 blob, the HPKE envelope and the store file are specified in [SPEC-blob](../spec/SPEC-blob.md),
 [SPEC-hpke](../spec/SPEC-hpke.md) and [SPEC-secretstore](../spec/SPEC-secretstore.md).
@@ -133,7 +135,7 @@ tell may be accepted: `verify` reads a string without `t` or `p` with Argon2's d
 | Key collections | Java keystores (JKS, JCEKS) | the version, the number of entries and the protection | untested |
 | | KeePass databases (KDBX) | the version, the cipher and the key derivation | untested |
 | | macOS keychains | that it is one | untested |
-| Encrypted files | age | the recipients' types, and the cipher | untested |
+| Encrypted files | age | the recipients' types, and the cipher; *(0.10.0)* told by its header, also when binary data follows it and in the armored form; nothing after the `--- ` line is read | untested |
 | | OpenSSL `enc` (`Salted__`) | that it is one; the file does not record its cipher | yes, `openssl enc` |
 | | Ansible Vault | the version and cipher | untested |
 | | SOPS | the cipher, and what holds the data key | untested |

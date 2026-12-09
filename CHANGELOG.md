@@ -176,6 +176,11 @@ The tests of a closed random source and of locked memory that cannot be had now 
 `verify --alg mldsa65` checks a signature with the 1952-byte public key, and `inspect` names
 ML-DSA-65's public key and signature by their length and its PKCS#8 key and certificate key by OID.
 
+### Fixed — the documents agree with the code *(2026-12-09)*
+
+Six sentences in `README.md`, `docs/API.md`, `docs/Usage.md` and `docs/Inspect.md` were made exact
+after a check of the documents against the code, both ways.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

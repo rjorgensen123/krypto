@@ -1339,7 +1339,7 @@ limit. *(0.10.0)* So it is in an HPKE envelope, except an envelope made larger t
 `MAX_HPKE_ENVELOPE_BYTES` and, at `hpke_open_with`, an id changed to another algorithm krypto
 offers, which are `Format`. Outside
 these two, a writer of stored data can sometimes get another answer: `Format` for a store file with
-a changed magic or version byte, or cut to less than those five bytes, a v1 file cut short or
+a changed magic or version byte, or cut to less than those five bytes, or replaced by something that is not a regular file, a v1 file cut short or
 broken, or a PHC string changed until it no longer reads; `WrongKey` for a changed salt or
 `key_check` of a v2 file; `Io` for a store file made unreadable. A caller
 that stores krypto's data where others can write treats an unexpected `Format`, `WrongKey` or `Io`
