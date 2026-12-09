@@ -65,7 +65,8 @@ the private keys in them are made only for the tests, protect nothing and must n
 ## Part 1: what krypto makes
 
 Tested, against what the crate makes: the krypto blob, the HPKE envelope *(0.10.0)*, the store file
-and the password hash. The ECDSA P-256 private key is tested with a key made by `openssl`. The
+and the password hash, and the ML-DSA-65 private key, public key and signature. The ECDSA P-256
+private key is tested with a key made by `openssl`. The
 blob, the HPKE envelope and the store file are specified in [SPEC-blob](../spec/SPEC-blob.md),
 [SPEC-hpke](../spec/SPEC-hpke.md) and [SPEC-secretstore](../spec/SPEC-secretstore.md).
 
@@ -78,11 +79,19 @@ blob, the HPKE envelope and the store file are specified in [SPEC-blob](../spec/
 | ECDSA P-256 private key | PKCS#8 DER with the OIDs for EC and P-256 | that it is one; the key is not shown |
 | ECDSA P-256 public key | 65 bytes starting with `04` | that it is one, by its length and first byte only |
 | ECDSA signature | DER: a SEQUENCE of two INTEGERs | that it is one, and that r and s fit P-256 |
+| ML-DSA-65 private key, from `sign::mldsa65_keypair` *(0.10.0)* | PKCS#8 DER with the OID for ML-DSA-65 | that it is a private key (PKCS#8), and the algorithm `ML-DSA-65`; the key is not shown |
 | 32 bytes | the length | that it can be an Ed25519 or X25519 public key, an Ed25519 seed, an X25519 private key, *(0.10.0)* an X-Wing private key, a krypto master key or a SHA-256 hash |
 | 64 bytes | the length | that it can be an Ed25519 signature, *(0.10.0)* an ML-DSA-65 with Ed25519 private key, or a SHA-512 hash |
 | 1216 bytes *(0.10.0)* | the length | that it can be an X-Wing public key (krypto's HPKE), by its length only |
+| 1952 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 public key, by its length only |
+| 3309 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 signature, by its length only |
 | 1984 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 with Ed25519 public key (krypto's hybrid signature), by its length only |
 | 3373 bytes *(0.10.0)* | the length | that it can be an ML-DSA-65 with Ed25519 signature (krypto's hybrid signature), by its length only |
+
+The OID of ML-DSA-65, 2.16.840.1.101.3.4.3.18, is named `ML-DSA-65` wherever `inspect` names an
+algorithm by its OID: in a PKCS#8 private key and in a SubjectPublicKeyInfo, tested with a public
+key from the crate that the test puts in one, and in a certificate or a certificate signing
+request, untested.
 
 The names in a store file are shown because they are not secret; anything in them that is not
 printable ASCII is left out and counted, as everywhere in the report. *(0.8.2)*

@@ -29,7 +29,7 @@ krypto-cli bench                                                           # Arg
 | `open --key-file <f> --context <s> --salt <s>` | blob → plaintext |
 | `mac --key-file <f> --context <s> --salt <s>` | data → HMAC-SHA256 (hex) |
 | `sha256` | data → SHA-256 (hex) |
-| `verify --alg ed25519\|p256\|mldsa65-ed25519 --public <hex> --signature <hex> [--context <s>]` | message → exit 0, or 3 if it does not hold; *(0.10.0)* `mldsa65-ed25519` is ML-DSA-65 with Ed25519, and only it takes `--context`, the context the signature was made under; `ed25519` and `p256` work as before and are on the way out |
+| `verify --alg ed25519\|p256\|mldsa65\|mldsa65-ed25519 --public <hex> --signature <hex> [--context <s>]` | message → exit 0, or 3 if it does not hold; *(0.10.0)* `mldsa65-ed25519` is ML-DSA-65 with Ed25519, and only it takes `--context`, the context the signature was made under; `mldsa65` is ML-DSA-65 alone, with the empty context; `ed25519` and `p256` work as before and are on the way out |
 | `bench` | → the time per Argon2id preset, and per seal and open, on this machine |
 
 `krypto-cli --help` lists the commands and the exit codes, and `krypto-cli <command> --help`
@@ -51,11 +51,12 @@ it by its position only. *(0.9.0)*
 For `ed25519` and `p256`, `verify` takes `--public` of at most 130 characters and `--signature` of
 at most 144, the hex of the largest P-256 public key (65 bytes) and signature (72 bytes);
 *(0.10.0)* for `mldsa65-ed25519`, at most 3968 and 6746, the hex of its public key (1984 bytes)
-and signature (3373 bytes). A longer one is a wrong call, exit `2`, and the message names the flag
-and the limit.
+and signature (3373 bytes); for `mldsa65`, at most 3904 and 6618, the hex of its public key (1952
+bytes) and signature (3309 bytes). A longer one is a wrong call, exit `2`, and the message names
+the flag and the limit.
 *(0.10.0)* For `mldsa65-ed25519`, `--context` is the context the signature was made under, as text
 of at most 255 bytes; left out, it is the empty context. A longer one, or `--context` with
-`ed25519` or `p256`, is a wrong call, exit `2`.
+`ed25519`, `p256` or `mldsa65`, is a wrong call, exit `2`.
 
 The exit code tells the kinds of failure apart:
 

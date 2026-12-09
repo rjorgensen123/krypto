@@ -400,6 +400,38 @@ fn inspect_names_the_hybrid_signature_by_its_length() {
     }
 }
 
+/// `inspect` names an ML-DSA-65 public key (1952 bytes) and signature (3309
+/// bytes) by their length, and the PKCS#8 private key and a
+/// SubjectPublicKeyInfo by the OID of ML-DSA-65, without showing the key.
+#[test]
+fn inspect_names_the_four_forms_of_ml_dsa_65() {
+    let (private, public) = krypto::sign::mldsa65_keypair().unwrap();
+    let pkcs8 = private.expose(|b| b.to_vec());
+    // SEQUENCE { SEQUENCE { OID 2.16.840.1.101.3.4.3.18 }, BIT STRING { 0, public } }.
+    let mut spki = hex::decode("308207b2300b0609608648016503040312038207a100").unwrap();
+    spki.extend_from_slice(&public);
+    let by_length =
+        |len, what| format!("{len} bytes\n  could be    {what}\n  note        by its length only");
+    for (input, want) in [
+        // Fixed bytes for the lengths, so random bytes cannot pass for another format.
+        (vec![0xff; 1952], by_length(1952, "an ML-DSA-65 public key")),
+        (vec![0xff; 3309], by_length(3309, "an ML-DSA-65 signature")),
+        (
+            pkcs8.clone(),
+            "private key (PKCS#8)\n  algorithm   ML-DSA-65\n  key         not shown".to_string(),
+        ),
+        (
+            spki,
+            "public key (SubjectPublicKeyInfo)\n  algorithm   ML-DSA-65".to_string(),
+        ),
+    ] {
+        let out = run(&["inspect"], &input);
+        assert_eq!((out.code, text(&out)), (0, want), "{}", out.stderr);
+    }
+    let seed = hex::encode(&pkcs8[22..]).unwrap();
+    assert!(!text(&run(&["inspect"], &pkcs8)).contains(&seed));
+}
+
 /// One entry of a store file, in the encoding v1 and v2 share: the name and a
 /// FAFN blob sealed as the store seals it (the entry context is frozen at v1).
 fn store_entry(
@@ -1265,4 +1297,44 @@ fn verify_refuses_hybrid_arguments_over_their_limits() {
         "{}",
         out.stderr
     );
+}
+
+/// `verify --alg mldsa65` checks a plain ML-DSA-65 signature: exit 0 for the
+/// signature made, 3 for a changed one; `--context` with it is a wrong call.
+#[test]
+fn verify_checks_an_ml_dsa_65_signature() {
+    let (private, public) = krypto::sign::mldsa65_keypair().unwrap();
+    let message = b"a message";
+    let mut sig = krypto::sign::mldsa65_sign(&private, message).unwrap();
+    let public = hex::encode(&public).unwrap();
+    let verify = |sig: &[u8], context: Option<&str>| {
+        let sig = hex::encode(sig).unwrap();
+        let mut args = vec![
+            "verify",
+            "--alg",
+            "mldsa65",
+            "--public",
+            &public,
+            "--signature",
+            &sig,
+        ];
+        if let Some(context) = context {
+            args.extend(["--context", context]);
+        }
+        run(&args, message)
+    };
+
+    let out = verify(&sig, None);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = verify(&sig, Some(""));
+    assert_eq!(out.code, 2, "{}", out.stderr);
+    assert!(
+        out.stderr
+            .contains("--context is for --alg mldsa65-ed25519 only"),
+        "{}",
+        out.stderr
+    );
+    sig[100] ^= 1;
+    let out = verify(&sig, None);
+    assert_eq!(out.code, 3, "{}", out.stderr);
 }

@@ -15,7 +15,9 @@ use krypto::hpke::{
     HPKE_AEAD_AES256GCM_ID, HPKE_HEADER_LEN, HPKE_KDF_ID, HPKE_KEM_X25519_ID, HPKE_KEM_XWING_ID,
     HPKE_TAG_LEN, HPKE_X25519_ENC_LEN, HPKE_XWING_ENC_LEN, HPKE_XWING_PUBLIC_LEN,
 };
-use krypto::sign::{MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN};
+use krypto::sign::{
+    MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN, MLDSA65_PUBLIC_LEN, MLDSA65_SIG_LEN,
+};
 use krypto::{base64, blob_key_id, hex};
 
 mod der;
@@ -687,6 +689,17 @@ fn by_length(input: &[u8]) -> Option<Finding> {
         65 if input[0] == 0x04 => Some(
             Finding::new("ECDSA P-256 public key (SEC1, uncompressed)")
                 .fact("note", "by its length and first byte only"),
+        ),
+        // ML-DSA-65's public key and signature.
+        MLDSA65_PUBLIC_LEN => Some(
+            Finding::new(format!("{MLDSA65_PUBLIC_LEN} bytes"))
+                .fact("could be", "an ML-DSA-65 public key")
+                .fact("note", "by its length only"),
+        ),
+        MLDSA65_SIG_LEN => Some(
+            Finding::new(format!("{MLDSA65_SIG_LEN} bytes"))
+                .fact("could be", "an ML-DSA-65 signature")
+                .fact("note", "by its length only"),
         ),
         // The hybrid signature's public key and signature (0.10.0).
         MLDSA65_ED25519_PUBLIC_LEN => Some(

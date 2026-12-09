@@ -171,6 +171,11 @@ The tests of a closed random source and of locked memory that cannot be had now 
 
 `ecdsa` 0.17.0, which `p256` pulls in, was yanked from crates.io; the lock file now has 0.17.1.
 
+### Added — `krypto-cli` knows ML-DSA-65 alone *(2026-12-09)*
+
+`verify --alg mldsa65` checks a signature with the 1952-byte public key, and `inspect` names
+ML-DSA-65's public key and signature by their length and its PKCS#8 key and certificate key by OID.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

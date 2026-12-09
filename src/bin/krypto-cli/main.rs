@@ -15,8 +15,8 @@
 //! krypto-cli open   --key-file <f> --context <s> --salt <s>  blob → plaintext
 //! krypto-cli mac    --key-file <f> --context <s> --salt <s>  data → HMAC-SHA256 (hex)
 //! krypto-cli sha256                                          data → SHA-256 (hex)
-//! krypto-cli verify --alg ed25519|p256|mldsa65-ed25519 --public <hex> --signature <hex>
-//!                   [--context <s>]                          message → exit 0, or 3
+//! krypto-cli verify --alg ed25519|p256|mldsa65|mldsa65-ed25519 --public <hex>
+//!                   --signature <hex> [--context <s>]        message → exit 0, or 3
 //! krypto-cli bench                                           → time per Argon2 preset, seal, open
 //! ```
 //!
@@ -236,8 +236,8 @@ fn overview() -> String {
          \x20 open      decrypt a blob on stdin\n\
          \x20 mac       HMAC-SHA256 of stdin\n\
          \x20 sha256    SHA-256 of stdin\n\
-         \x20 verify    check an Ed25519, P-256 or ML-DSA-65 with Ed25519 signature over\n\
-         \x20           stdin\n\
+         \x20 verify    check an Ed25519, P-256, ML-DSA-65 or ML-DSA-65 with Ed25519\n\
+         \x20           signature over stdin\n\
          \x20 bench     time Argon2 per preset, and seal and open, on this machine\n\
          \n\
          exit codes:\n\
@@ -331,13 +331,15 @@ fn help_of(command: &str) -> &'static str {
              \n\
              Checks a signature over stdin: exit 0 if it holds, 3 if it does not.\n\
              \n\
-             \x20 --alg <alg>          ed25519, p256 (ECDSA P-256 over SHA-256), or\n\
-             \x20                      mldsa65-ed25519 (ML-DSA-65 with Ed25519); ed25519\n\
-             \x20                      and p256 are on the way out\n\
+             \x20 --alg <alg>          ed25519, p256 (ECDSA P-256 over SHA-256), mldsa65\n\
+             \x20                      (ML-DSA-65), or mldsa65-ed25519 (ML-DSA-65 with\n\
+             \x20                      Ed25519); ed25519 and p256 are on the way out\n\
              \x20 --public <hex>       the public key: 32 bytes for ed25519, SEC1 for p256;\n\
-             \x20                      at most 130 characters; for mldsa65-ed25519, 1984\n\
+             \x20                      at most 130 characters; for mldsa65, 1952 bytes, at\n\
+             \x20                      most 3904 characters; for mldsa65-ed25519, 1984\n\
              \x20                      bytes, at most 3968 characters\n\
              \x20 --signature <hex>    64 bytes for ed25519, DER for p256; at most 144\n\
+             \x20                      characters; for mldsa65, 3309 bytes, at most 6618\n\
              \x20                      characters; for mldsa65-ed25519, 3373 bytes, at most\n\
              \x20                      6746 characters\n\
              \x20 --context <text>     for mldsa65-ed25519 only: the context the signature\n\
@@ -444,27 +446,39 @@ fn verify(args: &Args) -> Result<(), Fail> {
     // `None` is the hybrid ML-DSA-65 with Ed25519, the one algorithm that
     // takes a context (0.10.0). Ed25519 and P-256 are on the way out; krypto-cli
     // verifies with them while krypto offers them.
+    // Each algorithm with the longest `--public` and `--signature` it takes.
     #[allow(deprecated)]
-    let check: Option<Check> = match args.need("--alg")? {
-        "ed25519" => Some(sign::ed25519_verify),
-        "p256" => Some(sign::ecdsa_p256_verify),
-        "mldsa65-ed25519" => None,
-        _ => {
-            return Err(Fail::usage(
-                "--alg for verify is ed25519, p256 or mldsa65-ed25519",
-            ))
-        }
-    };
+    let (check, max_public, max_signature): (Option<Check>, usize, usize) =
+        match args.need("--alg")? {
+            "ed25519" => (
+                Some(sign::ed25519_verify),
+                MAX_PUBLIC_HEX,
+                MAX_SIGNATURE_HEX,
+            ),
+            "p256" => (
+                Some(sign::ecdsa_p256_verify),
+                MAX_PUBLIC_HEX,
+                MAX_SIGNATURE_HEX,
+            ),
+            "mldsa65" => (
+                Some(sign::mldsa65_verify),
+                MAX_MLDSA65_PUBLIC_HEX,
+                MAX_MLDSA65_SIGNATURE_HEX,
+            ),
+            "mldsa65-ed25519" => (None, MAX_HYBRID_PUBLIC_HEX, MAX_HYBRID_SIGNATURE_HEX),
+            _ => {
+                return Err(Fail::usage(
+                    "--alg for verify is ed25519, p256, mldsa65 or mldsa65-ed25519",
+                ))
+            }
+        };
     let context = args.get("--context");
-    let (max_public, max_signature) = match check {
-        Some(_) if context.is_some() => {
-            return Err(Fail::usage(
-                "--context is for --alg mldsa65-ed25519 only; ed25519 and p256 take no context",
-            ))
-        }
-        Some(_) => (MAX_PUBLIC_HEX, MAX_SIGNATURE_HEX),
-        None => (MAX_HYBRID_PUBLIC_HEX, MAX_HYBRID_SIGNATURE_HEX),
-    };
+    if check.is_some() && context.is_some() {
+        return Err(Fail::usage(
+            "--context is for --alg mldsa65-ed25519 only; ed25519, p256 and mldsa65 take no \
+             context",
+        ));
+    }
     let public = hex_arg(args, "--public", max_public)?;
     let signature = hex_arg(args, "--signature", max_signature)?;
     let message = read_stdin(MAX_STDIN)?;
@@ -487,6 +501,14 @@ const MAX_PUBLIC_HEX: usize = 2 * sign::MAX_ECDSA_P256_PUBLIC_BYTES;
 /// characters: the hex of the larger signature, a 72-byte P-256 DER signature
 /// (0.9.0).
 const MAX_SIGNATURE_HEX: usize = 2 * sign::MAX_ECDSA_P256_SIG_BYTES;
+
+/// The longest `--public` for `verify` with `mldsa65`, in characters: the hex
+/// of a 1952-byte public key.
+const MAX_MLDSA65_PUBLIC_HEX: usize = 2 * sign::MLDSA65_PUBLIC_LEN;
+
+/// The longest `--signature` for `verify` with `mldsa65`, in characters: the
+/// hex of a 3309-byte signature.
+const MAX_MLDSA65_SIGNATURE_HEX: usize = 2 * sign::MLDSA65_SIG_LEN;
 
 /// The longest `--public` for `verify` with `mldsa65-ed25519`, in characters:
 /// the hex of a 1984-byte public key (0.10.0).
