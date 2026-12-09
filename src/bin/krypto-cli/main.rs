@@ -34,6 +34,8 @@
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
+#[cfg(unix)]
+use std::os::fd::AsFd;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -562,13 +564,22 @@ const MAX_INSPECT_STDIN: usize = krypto::hpke::MAX_HPKE_ENVELOPE_BYTES;
 const _: () = assert!(MAX_INSPECT_STDIN >= MAX_OPEN_STDIN);
 
 /// The plaintext for `seal`, from stdin, without leaving copies of it behind.
-/// It is read in chunks bigger than stdin's own buffer, which is then
-/// passed by, into a buffer that is wiped whenever it grows (a `Vec` that grows
-/// by itself frees the old buffer unwiped), and handed to locked memory at the
-/// end, which wipes the last buffer too.
+/// On unix it is read from a duplicate of stdin's file descriptor, so no
+/// buffer of the standard library holds it (0.10.0), and elsewhere through
+/// the standard library's stdin. It is read in chunks into a buffer that is
+/// wiped whenever it grows (a `Vec` that grows by itself frees the old buffer
+/// unwiped), and handed to locked memory at the end, which wipes the last
+/// buffer too.
 fn read_stdin_secret() -> Result<SecretBuf, Fail> {
     let mut chunk = Zeroizing::new(vec![0u8; 64 * 1024]);
     let mut buf: Zeroizing<Vec<u8>> = Zeroizing::new(Vec::new());
+    #[cfg(unix)]
+    let mut stdin = std::io::stdin()
+        .as_fd()
+        .try_clone_to_owned()
+        .map(std::fs::File::from)
+        .map_err(|e| Fail::io(format!("reading stdin failed: {e}")))?;
+    #[cfg(not(unix))]
     let mut stdin = std::io::stdin().lock();
     loop {
         let n = match stdin.read(&mut chunk) {

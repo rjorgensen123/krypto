@@ -134,6 +134,12 @@ of the file name. A store file with the setuid, setgid or sticky bit gets mode 0
 `DEVELOPMENT.md` names which test guards which version file, and the row for 0.10.0 in
 `docs/Usage.md` carries the changes of this candidate.
 
+### Changed — krypto-cli: the plaintext for `seal` is read from the file descriptor itself *(2026-12-09)*
+
+`seal` read its plaintext through the standard library's stdin, whose internal buffer is not
+wiped, and passed that buffer by only because of how the standard library is written. On unix
+it now reads from a duplicate of stdin's file descriptor, into buffers the tool wipes.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
