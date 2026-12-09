@@ -129,6 +129,11 @@ failed; it now answers `Format` and makes nothing. A store whose file name is 22
 long could not be created or written; the temporary file's name now carries at most 200 bytes
 of the file name. A store file with the setuid, setgid or sticky bit gets mode 0600 on `open`.
 
+### Fixed — `DEVELOPMENT.md` and `docs/Usage.md` say what holds *(2026-12-09)*
+
+`DEVELOPMENT.md` names which test guards which version file, and the row for 0.10.0 in
+`docs/Usage.md` carries the changes of this candidate.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

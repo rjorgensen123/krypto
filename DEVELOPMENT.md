@@ -102,8 +102,12 @@ pinned in `krypto-py/requirements-ci.txt`.
 ## Versions and comments
 
 - `VERSION`, `Cargo.toml` and `krypto-py/Cargo.toml` hold the version, and `CHANGELOG.md` has a
-  heading for it. Guard: `version_file_matches_cargo_toml`,
-  `changelog_has_entry_for_current_version`.
+  heading for it. In `tests/version.rs`, `version_file_matches_cargo_toml` compares `VERSION` with
+  the version in `Cargo.toml`, and `changelog_has_entry_for_current_version` looks for that
+  version's heading in `CHANGELOG.md`. The Python package takes its version from
+  `krypto-py/Cargo.toml`, as `krypto-py/pyproject.toml` leaves it to maturin, and
+  `test_one_version_and_one_error_tree` in `krypto-py/tests/test_krypto_py.py` compares it with
+  `krypto_py.__version__`, the version in `Cargo.toml` as Python spells it.
 - Every source file starts with its SPDX license line.
 - Documentation and doc comments mark the version a rule applies from, as `(x.y.z)`.
 - Comments are in English and say what and why. They contain no personal information and no
