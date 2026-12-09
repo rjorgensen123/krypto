@@ -43,7 +43,8 @@ fn a_caller_can_state_its_own_cap_per_call() {
 
 /// A length no system can back is an error, where `vec!` used to abort or
 /// panic. `usize::MAX` is refused before any allocation or mapping is tried,
-/// so the answer is the same under AddressSanitizer.
+/// so the answer is the same under AddressSanitizer: `Hardening` for ordinary
+/// memory, and (0.10.0) `LockedMemory` for a secret.
 #[test]
 fn memory_that_cannot_be_had_is_an_error_not_a_crash() {
     assert!(matches!(
@@ -52,6 +53,6 @@ fn memory_that_cannot_be_had_is_an_error_not_a_crash() {
     ));
     assert!(matches!(
         SecretBuf::random_with_limit(usize::MAX, usize::MAX),
-        Err(Error::Hardening(_))
+        Err(Error::LockedMemory(_))
     ));
 }

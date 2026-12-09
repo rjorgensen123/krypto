@@ -25,8 +25,9 @@ formats are.
   would otherwise give are named in SPEC-krypto under "Fail closed".
 - **No input makes krypto panic.** Malformed, truncated, oversized or hostile input gets an
   answer, and arithmetic on lengths from input is checked. Memory is another matter: memory
-  the system refuses is `Hardening` where krypto reserves it, but the ordinary memory that
-  sealing and opening need ends the process when the system cannot give it (SPEC-blob).
+  the system refuses is `Hardening` where krypto reserves it, and `LockedMemory` where it is
+  the locked memory of a secret, but the ordinary memory that sealing and opening need ends
+  the process when the system cannot give it (SPEC-blob).
 - **A different failure, a different answer.** Two failures share a class only when a caller
   would do the same about both, or when krypto cannot tell them apart.
 - **No answer carries a secret.** No message holds key material, a plaintext, a password, a
@@ -42,7 +43,7 @@ formats are.
 
 ## 3. The classes
 
-There are seven classes. The set can grow, so a caller handles a class it does not know as a
+There are nine classes. The set can grow, so a caller handles a class it does not know as a
 failure.
 
 | Class | Meaning | What it calls for |
@@ -52,13 +53,16 @@ failure.
 | `Rollback` | An anchored open found a version 2 store file that verifies but is older than the anchor. The answer carries both counters. It is not `Auth`, because the file itself is genuine | An alarm: an older copy was put back |
 | `Format` | The input is not what the operation takes: not krypto's data, a store version krypto does not know or other than the one named, malformed, of another kind, or over a limit | Look at the input. On data the caller stored itself where others can write, an unexpected `Format`, like an unexpected `WrongKey` or `Io`, is a warning too (section 4) |
 | `KeyNotFound` | No entry under this name in the store; "key" means the entry's name | Nothing; an ordinary outcome |
-| `Hardening` | A protection or the environment failed: memory that cannot be had or locked, random bytes, a hardening step, or an internal step no input can cause. One case comes from a file: a version 2 store whose counter is at its maximum refuses to be written | Look at the machine and its limits; for the counter, rotate the store. Never a statement about whether data is genuine |
+| `Hardening` | A protection or the environment failed: a hardening step, ordinary memory that cannot be reserved, or an internal step no input can cause. One case comes from a file: a version 2 store whose counter is at its maximum refuses to be written | Look at the machine and its limits; for the counter, rotate the store. Never a statement about whether data is genuine |
+| `LockedMemory` | The protected memory a secret needs cannot be had: it cannot be obtained, fenced, locked or kept out of dumps, most often because the locked-memory limit is used up (SPEC-memory). The secret is not made | Look at the locked-memory limit: raise it, or hold fewer secrets at once. Never a statement about whether data is genuine |
+| `RandomSource` | The random source does not answer: the operating system gives no random bytes, or closing inherited descriptors found the source closed, after which krypto gives none for the rest of the process's life (SPEC-memory) | Look at the machine; when the source is one that closing inherited descriptors closed, close them before anything asks for random bytes. Never a statement about whether data is genuine |
 | `Io` | A file or directory could not be opened, read, written or synced; the store is already open through another handle; its lock file is not a regular file; an anchored open found no file. One case comes when the work is done: a store write has replaced its file and only the sync of the directory afterwards failed, so the change is in the file | Look at the file system |
 
 The classes are uneven in one place. When the working memory of Argon2 cannot be had, hashing
 a password and deriving a key from one answer `Hardening`, while checking a password answers
-`Format`; when Argon2 fails in another way, hashing answers `Hardening`, and checking and
-deriving answer `Format`.
+`Format`; when Argon2 cannot draw the salt for a hash, hashing answers `RandomSource`; when
+Argon2 fails in another way, hashing answers `Hardening`, and checking and deriving answer
+`Format`.
 
 ## 4. The lines between the classes
 
@@ -106,9 +110,9 @@ what would be `Auth` into another answer:
 A caller that stores krypto's data where others can write treats an unexpected `Format`,
 `WrongKey` or `Io` on data it wrote itself as a warning too.
 
-**The environment against the data.** `Hardening` and `Io` say that krypto could not do its
-work, apart from the `Io` after a store write in section 3. Neither says whether data is
-genuine.
+**The environment against the data.** `Hardening`, `LockedMemory`, `RandomSource` and `Io` say
+that krypto could not do its work, apart from the `Io` after a store write in section 3. None
+of them says whether data is genuine.
 
 ## 5. The limits
 
@@ -170,4 +174,4 @@ Outside krypto: none.
 | 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |
 | 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |
 | 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
-| 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made |
+| 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made; locked memory that cannot be had is `LockedMemory`, and a random source that does not answer is `RandomSource`, two classes of their own beside `Hardening`, a salt Argon2 cannot draw included |

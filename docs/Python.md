@@ -40,8 +40,8 @@ krypto.drop_filesystem("/var/empty")    # irreversible; needs privileges
 *(0.9.0)* While a `SecretStore` holds its lock, `close_inherited_fds` raises `HardeningError` and
 closes nothing: call it before opening a store, or after every open store is gone. *(0.9.0)* Where
 krypto reads `/dev/urandom` and had opened it before the call, `close_inherited_fds` raises
-`HardeningError`, with the descriptors closed, and krypto hands out no random bytes for the rest
-of the process's life: call it before anything asks krypto for random bytes.
+`RandomSourceError` *(0.10.0)*, with the descriptors closed, and krypto hands out no random bytes
+for the rest of the process's life: call it before anything asks krypto for random bytes.
 
 Why, and in what order: [Getting started](Usage.md#getting-started).
 
@@ -97,7 +97,7 @@ behind there krypto cannot reach: one more reason the protection in Python is no
 library.
 
 More than `MAX_DATA_BYTES`, or than the limit given to `fill_with_limit`, raises `FormatError`,
-and locked memory that cannot be had raises `HardeningError`; on either the function is not
+and locked memory that cannot be had raises `LockedMemoryError`; on either the function is not
 called, nor when Python cannot make the `bytearray`, which raises Python's own exception.
 Otherwise the function is called once, also for a length of 0, and what it returns is ignored.
 An exception from the function comes through as it is; a `bytearray` whose length the function
@@ -470,6 +470,8 @@ Each kind is an exception, all under `krypto.Error`:
 | `Error::Rollback` *(0.9.0)* | `RollbackError` | `SecretStore.open_with_min_counter`: the file's counter is below your minimum — an older copy may be back; the attributes `file_counter` and `min_counter` hold both |
 | `Error::Io` | `IoError` | file or disk trouble; a missing store file for `open_with_min_counter` above 0 |
 | `Error::Hardening` | `HardeningError` | a protection step or the environment failed; or a store whose counter is at its maximum, which must be rotated |
+| `Error::LockedMemory` *(0.10.0)* | `LockedMemoryError` | locked memory for a secret could not be had, usually because of the locked-memory limit (`ulimit -l`); a subclass of `HardeningError` |
+| `Error::RandomSource` *(0.10.0)* | `RandomSourceError` | the random source did not answer, or `close_inherited_fds` found it closed; a subclass of `HardeningError` |
 
 ```python
 try:

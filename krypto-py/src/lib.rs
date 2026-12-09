@@ -42,7 +42,8 @@ pyo3::create_exception!(
     HardeningError,
     Error,
     "`Error::Hardening`: a protection step or the environment failed; never a verdict on the data. \
-     Also a `SecretStore` write refused because the store's counter is at its maximum."
+     Also a `SecretStore` write refused because the store's counter is at its maximum. \
+     `LockedMemoryError` and `RandomSourceError` are subclasses of it (0.10.0)."
 );
 pyo3::create_exception!(
     krypto_py,
@@ -79,6 +80,20 @@ pyo3::create_exception!(
     "`Error::Rollback`: an anchored open found a v2 store file whose counter is below the \
      caller's minimum; `file_counter` and `min_counter` are its attributes."
 );
+pyo3::create_exception!(
+    krypto_py,
+    LockedMemoryError,
+    HardeningError,
+    "`Error::LockedMemory` (0.10.0): locked memory for a secret could not be had, usually \
+     because of the locked-memory limit (`RLIMIT_MEMLOCK`). A subclass of `HardeningError`."
+);
+pyo3::create_exception!(
+    krypto_py,
+    RandomSourceError,
+    HardeningError,
+    "`Error::RandomSource` (0.10.0): the random source did not answer, or `close_inherited_fds` \
+     found it closed. A subclass of `HardeningError`."
+);
 
 fn err(e: krypto::Error) -> PyErr {
     let msg = e.to_string();
@@ -103,6 +118,8 @@ fn err(e: krypto::Error) -> PyErr {
             });
             e
         }
+        krypto::Error::LockedMemory(_) => LockedMemoryError::new_err(msg),
+        krypto::Error::RandomSource(_) => RandomSourceError::new_err(msg),
         _ => Error::new_err(msg),
     }
 }
@@ -314,8 +331,8 @@ impl SecretBuf {
     /// `bytearray`, also when `fill` raises (0.10.0). The `bytearray` is
     /// ordinary Python memory, so this protects no more than `from_vec` with a
     /// `bytearray`. More than `MAX_DATA_BYTES` is `FormatError` and locked
-    /// memory that cannot be had is `HardeningError`; on either, `fill` is not
-    /// called, nor when Python cannot make the `bytearray`, which raises
+    /// memory that cannot be had is `LockedMemoryError`; on either, `fill` is
+    /// not called, nor when Python cannot make the `bytearray`, which raises
     /// Python's own exception. A `bytearray` whose length `fill` changed is
     /// `FormatError`; an exception from `fill` comes through as it is; what
     /// `fill` returns is ignored.
@@ -855,9 +872,9 @@ fn no_new_privs() -> PyResult<()> {
 /// holds its lock, it raises `HardeningError` and closes nothing: call it
 /// before opening a store, or after every open store is gone. (0.9.0) Where
 /// krypto reads `/dev/urandom` and had opened it before the call, it raises
-/// `HardeningError`, with the descriptors closed, and krypto hands out no
-/// random bytes for the rest of the process's life: call it before anything
-/// asks krypto for random bytes.
+/// `RandomSourceError` (0.10.0), with the descriptors closed, and krypto hands
+/// out no random bytes for the rest of the process's life: call it before
+/// anything asks krypto for random bytes.
 #[pyfunction]
 fn close_inherited_fds() -> PyResult<()> {
     krypto::close_inherited_fds().map_err(err)
@@ -1320,6 +1337,8 @@ fn add_errors(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("KeyNotFoundError", py.get_type::<KeyNotFoundError>())?;
     m.add("WrongKeyError", py.get_type::<WrongKeyError>())?;
     m.add("RollbackError", py.get_type::<RollbackError>())?;
+    m.add("LockedMemoryError", py.get_type::<LockedMemoryError>())?;
+    m.add("RandomSourceError", py.get_type::<RandomSourceError>())?;
     Ok(())
 }
 

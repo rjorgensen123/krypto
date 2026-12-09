@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
+**Status:** draft · **Spec version:** 0.4 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -217,7 +217,8 @@ placeholder would only hide that.
 One call gives at most 1 MiB, or a limit the program states for that call; there is no setting
 for the whole process. A request for a very large amount once ended the process instead of
 failing, so every call has a limit, and a larger one is a deliberate choice. More is `Format`;
-memory or randomness that cannot be had is `Hardening`.
+ordinary memory that cannot be had is `Hardening`, protected memory that cannot be had is
+`LockedMemory`, and random bytes the source does not give are `RandomSource`.
 
 krypto takes the bytes through the kernel's call for random bytes. Where that call is
 unavailable or blocked, the kernel's non-blocking random device is read instead, through a
@@ -277,3 +278,4 @@ Outside krypto:
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | The hybrid signature ML-DSA-65 with Ed25519 for new use; Ed25519 and ECDSA P-256 on the way out; HPKE as the one exception for a message sealed to a public key |
 | 0.3 | 2026-12-06 | An old key vouching for a new hybrid key during the move to the hybrid; the rule against reusing key material kept apart from the move |
+| 0.4 | 2026-12-09 | Random bytes: protected memory that cannot be had is `LockedMemory`, and a source that does not give them is `RandomSource` |

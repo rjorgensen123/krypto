@@ -21,8 +21,8 @@
 //! ```
 //!
 //! Input comes on stdin, output goes to stdout. Each command takes only its own
-//! flags. Exit codes: 0 ok · 1 I/O, input the command cannot take, a hardening
-//! error, or internal
+//! flags. Exit codes: 0 ok · 1 I/O, input the command cannot take, a hardening,
+//! locked memory or random source error, or internal
 //! · 2 the call is wrong (also stdin over its limit, or a flag value krypto
 //! refuses; the limit is 64 MiB, and (0.10.0) for `open` the largest blob,
 //! 64 MiB + 86 bytes, and for `inspect` the largest HPKE envelope,
@@ -242,8 +242,8 @@ fn overview() -> String {
          \n\
          exit codes:\n\
          \x20 0  ok\n\
-         \x20 1  I/O, input the command cannot take, a hardening error, or an\n\
-         \x20    internal error\n\
+         \x20 1  I/O, input the command cannot take, a hardening, locked memory\n\
+         \x20    or random source error, or an internal error\n\
          \x20 2  the call is wrong: also stdin over its limit, or a flag value krypto\n\
          \x20    refuses; the limit is 64 MiB, for open 64 MiB + 86 bytes (the\n\
          \x20    largest blob) and for inspect 64 MiB + 1147 bytes (the largest HPKE\n\

@@ -55,11 +55,11 @@ impl SecretBuf {
     /// `len` is at most [`crate::MAX_DATA_BYTES`]; more is `Error::Format`,
     /// refused before any memory is locked and before `fill` runs. For a
     /// limit of your own, use [`SecretBuf::fill_with_limit`]. Memory that
-    /// cannot be had or locked is `Error::Hardening`. `fill` is called once
-    /// when the bound is passed and the memory is had, also for `len` 0; on
-    /// either refusal it is not called. An error from `fill` is returned as
-    /// it is, and if `fill` returns one or panics, `Drop` wipes what it
-    /// wrote.
+    /// cannot be had or locked is `Error::LockedMemory` (0.10.0). `fill` is
+    /// called once when the bound is passed and the memory is had, also for
+    /// `len` 0; on either refusal it is not called. An error from `fill` is
+    /// returned as it is, and if `fill` returns one or panics, `Drop` wipes
+    /// what it wrote.
     ///
     /// What `fill` does not write stays zero, so a buffer filled in part is a
     /// secret with zeros in the rest. `fill` is the caller's code: what it
@@ -107,7 +107,8 @@ impl SecretBuf {
     /// [`SecretBuf::random`] with the caller's own cap for this call (0.7.3).
     ///
     /// `len` above `limit` is `Error::Format`. Memory that cannot be had or
-    /// locked is `Error::Hardening`, never a crash.
+    /// locked is `Error::LockedMemory`, and a random source that does not
+    /// answer is `Error::RandomSource` (0.10.0), never a crash.
     pub fn random_with_limit(len: usize, limit: usize) -> Result<Self, Error> {
         crate::util::check_random_len(len, limit)?;
         // Construct the `SecretBuf` BEFORE filling it, so a getrandom failure

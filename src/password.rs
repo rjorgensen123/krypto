@@ -89,7 +89,9 @@ const SCRUB_BYTES: usize = 128 * 1024;
 /// or changing a password.
 ///
 /// `password` is at most [`MAX_PASSWORD_BYTES`]; a longer one is
-/// `Error::Format`, refused before Argon2 runs (0.9.0).
+/// `Error::Format`, refused before Argon2 runs (0.9.0). When Argon2 cannot
+/// draw the salt from the random source, the answer is `Error::RandomSource`
+/// (0.10.0); any other Argon2 failure is `Error::Hardening`.
 pub fn hash(password: &SecretString, preset: Preset) -> Result<String, Error> {
     check_password_len(password)?;
     // argon2 draws the salt itself, so it is refused here, like krypto's own
@@ -104,12 +106,19 @@ pub fn hash(password: &SecretString, preset: Preset) -> Result<String, Error> {
 /// `scrub_stack` reaches this frame and argon2's work.
 #[inline(never)]
 fn argon2_hash(password: &SecretString, preset: Preset) -> Result<String, Error> {
+    use argon2::password_hash::Error as PhError;
     password.expose_str(|pw| {
-        // `hash_password` draws a fresh 16-byte salt from the OS CSPRNG.
+        // `hash_password` draws a fresh 16-byte salt from the OS CSPRNG; when
+        // that fails, it answers `RngFailure`.
         hasher(preset)
             .hash_password(pw.as_bytes())
             .map(|h| h.to_string())
-            .map_err(|e| Error::Hardening(format!("argon2 hashing failed: {e}")))
+            .map_err(|e| match e {
+                PhError::RngFailure => {
+                    Error::RandomSource(format!("argon2 could not draw its salt: {e}"))
+                }
+                _ => Error::Hardening(format!("argon2 hashing failed: {e}")),
+            })
     })
 }
 

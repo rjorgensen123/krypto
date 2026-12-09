@@ -147,6 +147,14 @@ the lock file before it failed. The path is now looked at first: what is there a
 regular file, and a path that does not end in its file name, is `Format` and nothing is made. A
 socket at the store path and a path ending in a separator answered `Io` before.
 
+### ⚠ Changed — `Error::LockedMemory` and `Error::RandomSource` are answers of their own *(2026-12-09)*
+
+Locked memory that cannot be had, and a random source that does not answer, both came out as
+`Hardening`, told apart only by the message. Each now has its own variant; `Hardening` keeps the
+hardening of the process and the rest. ⚠ A Rust caller that matches `Hardening` for either gets
+the new variant. In Python, `LockedMemoryError` and `RandomSourceError` are subclasses of
+`HardeningError`, so code that catches it still does.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

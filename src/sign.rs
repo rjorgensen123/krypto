@@ -632,9 +632,9 @@ fn hybrid_ed25519_key(
 /// the ML-DSA-65 seed, then the Ed25519 seed. Both halves are generated
 /// fresh, and no function of krypto builds a hybrid key from an existing key;
 /// krypto cannot see what a caller puts together itself. A failure of the
-/// random source is `Error::Hardening`. The public key is computed by
-/// [`mldsa65_ed25519_public`], and the stack is overwritten after it; that is a
-/// measure, not a guarantee.
+/// random source is `Error::RandomSource` (0.10.0). The public key is computed
+/// by [`mldsa65_ed25519_public`], and the stack is overwritten after it; that
+/// is a measure, not a guarantee.
 pub fn mldsa65_ed25519_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
     let private = SecretBuf::random(MLDSA65_ED25519_PRIVATE_LEN)?;
     let public = mldsa65_ed25519_public(&private)?;
@@ -695,10 +695,11 @@ fn hybrid_public_key(private: &SecretBuf) -> Result<Vec<u8>, Error> {
 /// empty; `message` is at most [`crate::MAX_DATA_BYTES`]; `private` is
 /// [`MLDSA65_ED25519_PRIVATE_LEN`] bytes. Otherwise `Error::Format`, checked
 /// in that order, before anything is hashed. A failure of the random source
-/// is `Error::Hardening`, and so is a signing step that fails for a reason no
-/// input can cause. The ML-DSA key expanded from its seed is wiped when it is
-/// dropped, and once signing has run the stack below this function is
-/// overwritten, on success and on failure; that is a measure, not a guarantee.
+/// is `Error::RandomSource` (0.10.0), and a signing step that fails for a
+/// reason no input can cause is `Error::Hardening`. The ML-DSA key expanded
+/// from its seed is wiped when it is dropped, and once signing has run the
+/// stack below this function is overwritten, on success and on failure; that
+/// is a measure, not a guarantee.
 pub fn mldsa65_ed25519_sign(
     private: &SecretBuf,
     context: &[u8],

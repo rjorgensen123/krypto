@@ -272,6 +272,86 @@ fn working_memory_that_cannot_be_reserved_gives_hardening() {
     );
 }
 
+/// (0.10.0) When locked memory cannot be had, a random secret, a new HPKE key
+/// pair and an HPKE seal answer `LockedMemory`, with the text of the step
+/// that failed. Shown in a forked child whose locked-memory limit is 0
+/// (`RLIMIT_MEMLOCK`); memory locks are not inherited by a child, so it holds
+/// none. Where the limit does not bite (a process with `CAP_IPC_LOCK`, or
+/// under AddressSanitizer, whose `mlock` does nothing), an `mlock` of the
+/// child's own succeeds, and the test is skipped.
+#[cfg(all(target_os = "linux", not(miri)))]
+#[test]
+fn locked_memory_that_cannot_be_had_gives_locked_memory() {
+    // Built in the parent: the child only has to make the secrets.
+    let (_, public) = hpke_kem_keypair().unwrap();
+    let plaintext = SecretBuf::from_vec(b"example plaintext".to_vec()).unwrap();
+
+    // SAFETY: fork(); the child only calls setrlimit, mmap, mlock and the
+    // functions under test, and leaves with _exit. glibc's atfork handlers
+    // make its allocations safe.
+    let code = unsafe {
+        match libc::fork() {
+            -1 => panic!("fork failed"),
+            0 => {
+                let mut lim = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                if libc::getrlimit(libc::RLIMIT_MEMLOCK, &mut lim) != 0 {
+                    libc::_exit(2);
+                }
+                lim.rlim_cur = 0;
+                if libc::setrlimit(libc::RLIMIT_MEMLOCK, &lim) != 0 {
+                    libc::_exit(2);
+                }
+                // Whether the limit bites: one page of the child's own.
+                let page = libc::sysconf(libc::_SC_PAGESIZE) as usize;
+                let probe = libc::mmap(
+                    std::ptr::null_mut(),
+                    page,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                    -1,
+                    0,
+                );
+                if probe == libc::MAP_FAILED {
+                    libc::_exit(2);
+                }
+                if libc::mlock(probe, page) == 0 {
+                    libc::_exit(3);
+                }
+                let locked_memory = |r: Result<(), Error>| matches!(r, Err(Error::LockedMemory(m)) if m.starts_with("mlock("));
+                let answers = [
+                    locked_memory(SecretBuf::random(32).map(|_| ())),
+                    locked_memory(hpke_kem_keypair().map(|_| ())),
+                    locked_memory(
+                        hpke_seal(&public, b"limits/locked-memory", b"", &plaintext).map(|_| ()),
+                    ),
+                ];
+                match answers.iter().position(|ok| !ok) {
+                    None => libc::_exit(0),
+                    Some(i) => libc::_exit(10 + i as i32),
+                }
+            }
+            pid => {
+                let mut status = 0;
+                assert_eq!(libc::waitpid(pid, &mut status, 0), pid);
+                assert!(libc::WIFEXITED(status), "child did not exit normally");
+                libc::WEXITSTATUS(status)
+            }
+        }
+    };
+    if code == 3 {
+        eprintln!("skipped: the locked-memory limit does not bite in this process");
+        return;
+    }
+    assert_eq!(
+        code, 0,
+        "2 = the limit could not be set or the probe page not mapped; 10.. = that call (in the \
+         order above) did not give LockedMemory from mlock"
+    );
+}
+
 /// (0.9.0) `seal` and `seal_with_aad`, and (0.10.0) `hpke::hpke_seal` and
 /// `hpke::hpke_seal_with`, refuse a plaintext over `MAX_DATA_BYTES`
 /// themselves. The plaintext is a `SecretBuf`, and `from_vec` already refuses

@@ -42,7 +42,7 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     // A hybrid signing key one byte short, of the bytes 0x5a.
     let short_hybrid_key = SecretBuf::from_vec(vec![0x5a; 63]).unwrap();
 
-    let cases: [(Error, &str); 13] = [
+    let cases: [(Error, &str); 15] = [
         (
             krypto::open(&other, &blob).unwrap_err(),
             "authentication failure",
@@ -62,10 +62,23 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
             krypto::random_bytes_with_limit(usize::MAX, usize::MAX).unwrap_err(),
             "hardening error",
         ),
+        // (0.10.0) A secret too large to map.
+        (
+            SecretBuf::random_with_limit(usize::MAX, usize::MAX)
+                .err()
+                .unwrap(),
+            "locked memory error: a secret of",
+        ),
         (store.get("no-such-name").unwrap_err(), "not found"),
         // The opens of a v2 store file return it when the master key does not
         // fit; built directly here.
         (Error::WrongKey, "the key does not fit"),
+        // (0.10.0) A random source that does not answer cannot be made to
+        // fail here; built directly, with the start of the library's text.
+        (
+            Error::RandomSource("getrandom failed: example".into()),
+            "random source error: getrandom failed",
+        ),
         (rollback, "rollback detected"),
         (
             hpke::hpke_open(&other_recipient, b"ctx/v1", b"aad", &envelope).unwrap_err(),

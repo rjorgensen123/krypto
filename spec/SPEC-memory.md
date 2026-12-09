@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Status:** draft · **Spec version:** 0.6 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.7 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -67,7 +67,7 @@ memory, the kernel refused to keep that memory out of dumps, and releasing one s
 unlocked its neighbours. So no page is shared.
 
 If the pages cannot be obtained, fenced, locked or kept out of dumps, the secret is not made
-and the answer is `Hardening`. A secret is never placed in ordinary memory instead.
+and the answer is `LockedMemory`. A secret is never placed in ordinary memory instead.
 
 ## 4. What it costs
 
@@ -80,7 +80,7 @@ of 64 KiB, a common default, holds about 16 secrets; 8 MiB holds about 2000.
 Rotating a store (SPEC-secretstore) holds every value of the store in protected memory at
 once, so the limit bounds how many entries a store can rotate; upgrading a store takes the
 values one at a time. When the limit is used up, every call that makes a secret fails with
-`Hardening`; nothing is weakened. Large values, many secrets alive at once and large stores
+`LockedMemory`; nothing is weakened. Large values, many secrets alive at once and large stores
 can use it up, so how much the caller accepts from outside is the caller's to bound.
 
 ## 5. Where a secret is
@@ -191,7 +191,9 @@ x86_64.
 
 | Class | Meaning |
 |---|---|
-| `Hardening` | a protection could not be put in place: memory that cannot be obtained or locked, random bytes that cannot be had, a hardening step that failed. Never a statement about data |
+| `Hardening` | a protection could not be put in place: a hardening step that failed. Never a statement about data |
+| `LockedMemory` | the protected memory of a secret cannot be obtained, fenced, locked or kept out of dumps (section 3); the secret is not made. Never a statement about data |
+| `RandomSource` | random bytes cannot be had: the random source does not answer, or closing inherited descriptors found it closed (section 8). Never a statement about data |
 | `Format` | a secret made from more than the largest amount krypto takes; a secret made in place that is larger than that, or than the limit the caller gave the call; a random secret over the limit of its call (SPEC-answers) |
 | `Io` | the directory for leaving the file system cannot be found, read or opened |
 
@@ -219,3 +221,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | 0.4 | 2026-12-06 | A secret made in place by the caller |
 | 0.5 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA |
+| 0.7 | 2026-12-09 | Protected memory that cannot be had is `LockedMemory`, and random bytes that cannot be had are `RandomSource`, two answers of their own beside `Hardening` |

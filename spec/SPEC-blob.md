@@ -1,6 +1,6 @@
 # SPEC-blob — the sealed blob (`FAFN`)
 
-**Status:** draft · **Spec version:** 0.1 (2026-11-18) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.2 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies krypto's sealed blob: the bytes that authenticated encryption of one
 plaintext produces, what in them is authenticated, and how a blob is read. It is exact enough
@@ -81,7 +81,7 @@ account.
 The plaintext is a byte secret in protected memory, at most 64 MiB, and may be empty. Sealing
 checks the associated data and then the plaintext against their limits, before a nonce is
 drawn or the key is used; either over its limit is `Format`. A nonce that cannot be drawn is
-`Hardening`.
+`RandomSource`.
 
 The cipher's associated data is the 54-byte header exactly as written, unused nonce bytes
 included, followed by the caller's associated data, with nothing between them. The header has
@@ -121,8 +121,8 @@ from a change.
 
 The plaintext is given out in protected memory. Opening can still fail after the blob
 verified: with `Format` when the plaintext is over 64 MiB, which a blob within the size limit
-can hold with a 16-byte tag and krypto never seals, and with `Hardening` when protected memory
-cannot be had.
+can hold with a 16-byte tag and krypto never seals, and with `LockedMemory` when protected
+memory cannot be had.
 
 **The unused bytes of the nonce field** are zero when krypto seals. They are authenticated as
 part of the header, and not otherwise checked when a blob is opened.
@@ -194,3 +194,4 @@ Outside krypto:
 | Spec version | Date | What changed |
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
+| 0.2 | 2026-12-09 | A nonce that cannot be drawn is `RandomSource`, and protected memory that cannot be had for the plaintext is `LockedMemory` |

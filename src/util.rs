@@ -96,16 +96,16 @@ static RANDOM_SOURCE_CLOSED: AtomicBool = AtomicBool::new(false);
 
 /// The answer to a request for random bytes once [`RANDOM_SOURCE_CLOSED`] is set.
 fn random_source_closed_error() -> Error {
-    Error::Hardening(
+    Error::RandomSource(
         "the random source was closed by close_inherited_fds; krypto hands out no random \
          bytes in this process any more"
             .into(),
     )
 }
 
-/// `Error::Hardening` once `close_inherited_fds` has found the random source
-/// closed (0.9.0). For a caller that lets a dependency draw the random bytes
-/// itself, such as the salt in `password::hash`.
+/// `Error::RandomSource` (0.10.0) once `close_inherited_fds` has found the
+/// random source closed (0.9.0). For a caller that lets a dependency draw the
+/// random bytes itself, such as the salt in `password::hash`.
 pub(crate) fn check_random_source_open() -> Result<(), Error> {
     if RANDOM_SOURCE_CLOSED.load(Ordering::SeqCst) {
         return Err(random_source_closed_error());
@@ -118,20 +118,21 @@ pub(crate) fn check_random_source_open() -> Result<(), Error> {
 /// `close_inherited_fds` has found the random source closed.
 pub(crate) fn fill_random(buf: &mut [u8]) -> Result<(), Error> {
     check_random_source_open()?;
-    getrandom::fill(buf).map_err(|e| Error::Hardening(format!("getrandom failed: {e}")))
+    getrandom::fill(buf).map_err(|e| Error::RandomSource(format!("getrandom failed: {e}")))
 }
 
 /// Ask the random source for one byte after `close_inherited_fds` has closed
 /// the descriptors (0.9.0). Where the source reads through a descriptor that
 /// was open before, it no longer answers: the flag is set and the call is
-/// `Error::Hardening`. Once the flag is set the source is not asked again,
-/// since its number may now belong to another file, which would answer.
+/// `Error::RandomSource` (0.10.0). Once the flag is set the source is not
+/// asked again, since its number may now belong to another file, which would
+/// answer.
 pub(crate) fn probe_random_source_after_close() -> Result<(), Error> {
     check_random_source_open()?;
     let mut byte = [0u8; 1];
     getrandom::fill(&mut byte).map_err(|e| {
         RANDOM_SOURCE_CLOSED.store(true, Ordering::SeqCst);
-        Error::Hardening(format!(
+        Error::RandomSource(format!(
             "the random source does not answer after the descriptors were closed: {e}; krypto \
              hands out no random bytes in this process from now on; the usual cause is that \
              something asked for random bytes before close_inherited_fds was called"

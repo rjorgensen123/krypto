@@ -412,7 +412,8 @@ pub fn hpke_kem_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
 /// bytes for [`Kem::XWing`], 32 and 32 bytes for [`Kem::X25519`].
 ///
 /// A KEM that is read only is refused with `Format`. A failure of the random
-/// source is `Hardening`, and so is a key pair without the sizes of `kem`.
+/// source is `RandomSource` (0.10.0), and a key pair without the sizes of
+/// `kem` is `Hardening`.
 pub fn hpke_kem_keypair_with(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error> {
     check_use(kem.standing(), kem.name(), Operation::KeyPair)?;
     let res = new_keypair(kem);
@@ -439,8 +440,8 @@ fn new_keypair(kem: Kem) -> Result<(SecretBuf, Vec<u8>), Error> {
     match kem {
         Kem::XWing => {
             // The randomness comes through krypto's own source, so a failure is
-            // `Hardening` — the KEM crates' own system-RNG entry points panic on
-            // failure, which this crate never does.
+            // `RandomSource` — the KEM crates' own system-RNG entry points panic
+            // on failure, which this crate never does.
             let mut seed = Zeroizing::new([0u8; HPKE_XWING_SECRET_LEN]);
             fill_random(&mut seed[..])?;
             xwing_keypair_from_seed(&seed)
@@ -926,7 +927,7 @@ fn encapsulate(kem: Kem, recipient_public: &[u8]) -> Result<(Vec<u8>, SecretBuf)
                 .map_err(|_| PublicKeyFault::MlKem.seal_error(kem, recipient_public))?;
             // Deterministic entry point with randomness drawn through krypto's
             // own source: the system-RNG `encapsulate()` panics on RNG failure;
-            // here a failure is `Hardening` like everywhere else in the crate.
+            // here a failure is `RandomSource` like everywhere else in the crate.
             // The randomness stays in a buffer that is wiped when dropped; X-Wing
             // borrows it there.
             let mut rand = Zeroizing::new([0u8; x_wing::ENCAPSULATION_RANDOMNESS_SIZE]);

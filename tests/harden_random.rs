@@ -3,8 +3,9 @@
 //! call asks the random source for one byte. Where the `getrandom` crate
 //! reads `/dev/urandom` through a descriptor it keeps, and that descriptor
 //! was open before the call, the source no longer answers: the call answers
-//! `Hardening`, and krypto hands out no random bytes in that process any
-//! more. Where the kernel's call is in use, the call succeeds as before.
+//! `RandomSource` (0.10.0), and krypto hands out no random bytes in that
+//! process any more. Where the kernel's call is in use, the call succeeds as
+//! before.
 //!
 //! Each child finds out which source it uses, by looking for a descriptor on
 //! `/dev/urandom`, and checks what that case must give, so the tests hold in
@@ -135,12 +136,12 @@ fn random_bytes_work() -> Result<(), String> {
 
 /// `SecretBuf::random`, `random_bytes`, `seal`, `password::hash`, a new hybrid
 /// key pair, a hybrid signature and creating a new store at `store` each
-/// answer `Hardening`, saying the source was closed.
+/// answer `RandomSource`, saying the source was closed.
 fn every_request_refused(when: &str, store: &Path) -> Result<(), String> {
     let refused = |what: &str, got: Result<(), Error>| match got {
-        Err(Error::Hardening(m)) if m.contains(SOURCE_CLOSED) => Ok(()),
+        Err(Error::RandomSource(m)) if m.contains(SOURCE_CLOSED) => Ok(()),
         other => Err(format!(
-            "{what} {when}: expected Hardening saying the source was closed, got {other:?}"
+            "{what} {when}: expected RandomSource saying the source was closed, got {other:?}"
         )),
     };
     let mk = master()?;
@@ -197,10 +198,10 @@ fn draw_then_close(dir: &Path, file: &Path) -> Result<i32, String> {
 /// number.
 fn fallback_after_close(source: i32, dir: &Path, file: &Path) -> Result<i32, String> {
     match krypto::close_inherited_fds() {
-        Err(Error::Hardening(m)) if m.contains(SOURCE_SILENT) => {}
+        Err(Error::RandomSource(m)) if m.contains(SOURCE_SILENT) => {}
         other => {
             return Err(format!(
-                "close_inherited_fds after a draw: expected Hardening saying the source does \
+                "close_inherited_fds after a draw: expected RandomSource saying the source does \
                  not answer, got {other:?}"
             ))
         }
@@ -228,10 +229,10 @@ fn fallback_after_close(source: i32, dir: &Path, file: &Path) -> Result<i32, Str
     )?;
 
     match krypto::close_inherited_fds() {
-        Err(Error::Hardening(m)) if m.contains(SOURCE_CLOSED) => {}
+        Err(Error::RandomSource(m)) if m.contains(SOURCE_CLOSED) => {}
         other => {
             return Err(format!(
-                "a second close_inherited_fds: expected Hardening saying the source was \
+                "a second close_inherited_fds: expected RandomSource saying the source was \
                  closed, got {other:?}"
             ))
         }
@@ -257,9 +258,9 @@ fn close_then_draw() -> Result<i32, String> {
 
 /// After random bytes were drawn: with the kernel's call the closing succeeds
 /// and random bytes still work. With the fallback the closing answers
-/// `Hardening`, and from then on every request for random bytes, the salt of
-/// `password::hash` and a new store's salt and key id included, answers
-/// `Hardening`, also once an ordinary file holds the source's old number,
+/// `RandomSource`, and from then on every request for random bytes, the salt
+/// of `password::hash` and a new store's salt and key id included, answers
+/// `RandomSource`, also once an ordinary file holds the source's old number,
 /// and so does a second closing.
 #[test]
 fn close_after_random_bytes_were_drawn() {

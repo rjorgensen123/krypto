@@ -41,7 +41,11 @@ def test_one_version_and_one_error_tree():
     assert k.VERSION.replace("-", "", 1) == k.__version__, "VERSION is the crate's spelling of the same version"
     for e in [k.IoError, k.HardeningError, k.FormatError, k.AuthError, k.KeyNotFoundError, k.WrongKeyError, k.RollbackError]:
         assert issubclass(e, k.Error)
+    # (0.10.0) Under HardeningError, so a program that catches it still catches them.
+    for e in [k.LockedMemoryError, k.RandomSourceError]:
+        assert issubclass(e, k.HardeningError)
     assert k.error.AuthError is k.AuthError and k.error.RollbackError is k.RollbackError
+    assert k.error.LockedMemoryError is k.LockedMemoryError and k.error.RandomSourceError is k.RandomSourceError
     # The message is the Rust one, so both languages say the same.
     m = master()
     blob = k.seal(m.derive(b"c", b"s"), m.key_id(), k.SecretBuf.from_vec(b"x"), k.Alg.Aegis256)
@@ -102,6 +106,30 @@ def test_the_guarantees_hold_from_python():
             "assert resource.getrlimit(resource.RLIMIT_CORE) == (0, 0)\n"
             "assert ctypes.CDLL(None).prctl(3, 0, 0, 0, 0) == 0  # PR_GET_DUMPABLE\n")
     subprocess.run([sys.executable, "-I", "-c", code], check=True)
+
+
+def test_locked_memory_that_cannot_be_had_raises_locked_memory_error():
+    """(0.10.0) In a child whose locked-memory limit is 0, `SecretBuf.random`
+    raises `LockedMemoryError`, with the text of the step that failed. Where
+    the limit does not bite (a process with `CAP_IPC_LOCK`), an `mlock` of the
+    child's own succeeds, and the test is skipped."""
+    code = ("import ctypes, mmap, resource, sys, krypto_py as k\n"
+            "_, hard = resource.getrlimit(resource.RLIMIT_MEMLOCK)\n"
+            "resource.setrlimit(resource.RLIMIT_MEMLOCK, (0, hard))\n"
+            "page = mmap.mmap(-1, mmap.PAGESIZE)\n"
+            "at = ctypes.addressof(ctypes.c_char.from_buffer(page))\n"
+            "if ctypes.CDLL(None).mlock(ctypes.c_void_p(at), ctypes.c_size_t(mmap.PAGESIZE)) == 0:\n"
+            "    sys.exit(3)\n"
+            "try:\n"
+            "    k.SecretBuf.random(32)\n"
+            "except k.LockedMemoryError as e:\n"
+            "    assert str(e).startswith('locked memory error: mlock('), str(e)\n"
+            "else:\n"
+            "    sys.exit('SecretBuf.random made a secret with no locked memory to be had')\n")
+    child = subprocess.run([sys.executable, "-I", "-c", code])
+    if child.returncode == 3:
+        pytest.skip("the locked-memory limit does not bite in this process")
+    assert child.returncode == 0
 
 
 def test_random_is_capped_per_call():

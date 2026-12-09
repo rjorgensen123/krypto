@@ -60,7 +60,7 @@ fn urandom_is_open() -> Option<bool> {
 /// 3 = it refused with `Hardening`, 4 = another error or answer. It closed
 /// means `Ok`, except where `/dev/urandom` is open in the child: this
 /// process drew random bytes when it created its stores, so the call closes
-/// that descriptor too and must answer `Hardening` about the random source
+/// that descriptor too and must answer `RandomSource` about the random source
 /// (forced with `RUSTFLAGS='--cfg getrandom_test_linux_fallback'`). The
 /// child makes the call and `_exit`s; glibc's atfork handlers make the
 /// allocations safe.
@@ -77,7 +77,7 @@ fn close_in_child() -> i32 {
                     Err(_) => 4,
                 },
                 Some(true) => match krypto::close_inherited_fds() {
-                    Err(Error::Hardening(m))
+                    Err(Error::RandomSource(m))
                         if m.contains(
                             "the random source does not answer after the descriptors were closed",
                         ) =>

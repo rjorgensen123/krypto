@@ -66,7 +66,7 @@ impl LockedPages {
             });
         }
         let page = page_size()?;
-        let too_large = || Error::Hardening(format!("a secret of {len} bytes is too large"));
+        let too_large = || Error::LockedMemory(format!("a secret of {len} bytes is too large"));
         let data_len = len.checked_next_multiple_of(page).ok_or_else(too_large)?;
         let map_len = data_len.checked_add(2 * page).ok_or_else(too_large)?;
 
@@ -154,13 +154,13 @@ fn page_size() -> Result<usize, Error> {
     usize::try_from(n)
         .ok()
         .filter(|p| p.is_power_of_two())
-        .ok_or_else(|| Error::Hardening("sysconf(_SC_PAGESIZE) failed".into()))
+        .ok_or_else(|| Error::LockedMemory("sysconf(_SC_PAGESIZE) failed".into()))
 }
 
-/// `Error::Hardening` for a failed call, with the OS error.
+/// `Error::LockedMemory` for a failed call, with the OS error.
 #[cfg(not(miri))]
 fn os_error(call: std::fmt::Arguments<'_>) -> Error {
-    Error::Hardening(format!("{call} failed: {}", io::Error::last_os_error()))
+    Error::LockedMemory(format!("{call} failed: {}", io::Error::last_os_error()))
 }
 
 /// Miri: an ordinary heap buffer — see the module note above.

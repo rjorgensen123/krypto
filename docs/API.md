@@ -109,14 +109,14 @@ Owned byte buffer in locked memory. Zeroized when dropped.
 in RAM and, on Linux, excluded from core dumps, with an inaccessible guard page on each side. A
 non-empty buffer therefore counts at least one page (usually 4 KiB) against `RLIMIT_MEMLOCK`,
 however short it is; an empty one counts none. If the pages cannot be mapped, locked or excluded
-from dumps, construction fails with `Error::Hardening`. Plaintexts from `open` and
+from dumps, construction fails with `Error::LockedMemory` *(0.10.0)*. Plaintexts from `open` and
 `SecretStore::get`, and keys such as `MasterKey` and `DerivedKey`, hold a buffer too and count
 while they live. The limit is set outside krypto, and its default differs between systems: at
 64 KiB, a common default, and with 4 KiB pages, about 16 non-empty buffers of up to one page each
 can be alive at once. When it is reached, locking fails, and so does construction, with
-`Error::Hardening`. Raise it outside krypto, with `ulimit -l` or in the service manager; on Linux,
-a process with `CAP_IPC_LOCK` is not limited by it. Outside Linux the pages are locked, fenced and
-wiped, but not excluded from core dumps, and no error says so.
+`Error::LockedMemory` *(0.10.0)*. Raise it outside krypto, with `ulimit -l` or in the service
+manager; on Linux, a process with `CAP_IPC_LOCK` is not limited by it. Outside Linux the pages are
+locked, fenced and wiped, but not excluded from core dumps, and no error says so.
 
 Derived keys, the key of `password::derive_key`, the bytes of `SecretBuf::random` and *(0.10.0)*
 what `fill` writes in `SecretBuf::fill_with` and `fill_with_limit` are written straight into
@@ -162,12 +162,12 @@ the caller puts together itself, such as two joined with a nested `expose`, a pa
 or a text built around one, without the secret lying in an ordinary buffer on the way. `len` is at
 most `MAX_DATA_BYTES` (64 MiB) for `fill_with`, and at most `limit` for `fill_with_limit`, whose
 limit is the caller's own for that call; more is `Format`, refused before any memory is locked and
-before `fill` runs. Memory that cannot be had or locked is `Hardening`, also refused before `fill`
-runs. `fill` is called once when the bound is passed and the memory is had, also for `len` 0; on
-either refusal it is not called. An error `fill` returns is the answer, as it is, and no secret is
-made; if `fill` returns an error or panics, what it wrote is wiped. What `fill` does not write
-stays zero, so a buffer filled in part is a secret with zeros in the rest. `fill` is the caller's
-code: what it leaves on its stack, or copies elsewhere, krypto does not reach.
+before `fill` runs. Memory that cannot be had or locked is `LockedMemory`, also refused before
+`fill` runs. `fill` is called once when the bound is passed and the memory is had, also for `len`
+0; on either refusal it is not called. An error `fill` returns is the answer, as it is, and no
+secret is made; if `fill` returns an error or panics, what it wrote is wiped. What `fill` does not
+write stays zero, so a buffer filled in part is a secret with zeros in the rest. `fill` is the
+caller's code: what it leaves on its stack, or copies elsewhere, krypto does not reach.
 
 ### `SecretString`
 
@@ -744,8 +744,9 @@ pub fn derive_key(password: &SecretString, salt: &[u8], preset: Preset)
   refused before Argon2 runs, so a stored string cannot make one call use more memory or time than
   that.
 - When the working memory of Argon2 cannot be had, `hash` and, *(0.9.0)*, `derive_key` answer
-  `Hardening`, while `verify` answers `Format`; when Argon2 fails in another way, `hash` answers
-  `Hardening`, and `verify` and `derive_key` answer `Format`.
+  `Hardening`, while `verify` answers `Format`; *(0.10.0)* when Argon2 cannot draw the salt for
+  `hash` from the random source, `hash` answers `RandomSource`; when Argon2 fails in another way,
+  `hash` answers `Hardening`, and `verify` and `derive_key` answer `Format`.
 - `derive_key` requires a salt of **at least 16 bytes** and, *(0.8.2)*, at most
   `MAX_DERIVE_INPUT_BYTES` (1024); a shorter or longer salt is `Format`. The key it gives is 32
   bytes. The salt is not secret and is stored in plaintext next to the encrypted data.
@@ -852,9 +853,9 @@ generated fresh, and no function builds one from an existing Ed25519 key.
 
 The checks come in this order, each before anything is hashed. `mldsa65_ed25519_sign`: a context
 over 255 bytes, a message over `MAX_DATA_BYTES` and a private key that is not 64 bytes → `Format`;
-then a failure of the random source, or a signing step that fails for a reason no input can
-cause → `Hardening`. `mldsa65_ed25519_public`: a private key that is not 64 bytes → `Format`.
-`mldsa65_ed25519_keypair`: a failure of the random source → `Hardening`.
+then a failure of the random source → `RandomSource`, and a signing step that fails for a reason
+no input can cause → `Hardening`. `mldsa65_ed25519_public`: a private key that is not 64 bytes →
+`Format`. `mldsa65_ed25519_keypair`: a failure of the random source → `RandomSource`.
 `mldsa65_ed25519_verify`: a context over 255 bytes, a message over `MAX_DATA_BYTES`, a public key
 that is not 1984 bytes and a signature that is not 3373 bytes → `Format`, so an Ed25519 key or
 signature handed to it is `Format`; then the Ed25519 half of the public key, its last 32 bytes,
@@ -1052,7 +1053,7 @@ algorithm names only.
 
 `hpke_kem_keypair_with` makes a key pair for the named KEM: for `Kem::XWing` a 32-byte private key
 and a 1216-byte public key, for `Kem::X25519` a 32-byte private key and a 32-byte public key. A
-named KEM that is read only is `Format`, and a failure of the random source is `Hardening`.
+named KEM that is read only is `Format`, and a failure of the random source is `RandomSource`.
 `hpke_kem_keypair` is `hpke_kem_keypair_with` with the default KEM. `hpke_seal_with` seals as
 `hpke_seal` does, with the named KEM and AEAD written into the header; after the checks of
 `info`, `aad` and the plaintext, a recipient public key that does not have the length of the
@@ -1174,7 +1175,8 @@ pub const MAX_DATA_BYTES: usize = 64 * 1024 * 1024;         // 0.9.0 — the sha
 `MAX_RANDOM_BYTES` (1 MiB) per call; more is `Format`. A program that needs more in one call states
 its own cap with `random_bytes_with_limit(len, limit)` or `SecretBuf::random_with_limit(len, limit)`:
 `len` above `limit` is `Format`. The cap is per call, never a setting for the process. Memory that
-cannot be had is `Hardening`, never a crash; a high `limit` is your choice, and a length the system
+cannot be had is `Hardening` for `random_bytes` and *(0.10.0)* `LockedMemory` for
+`SecretBuf::random`, never a crash; a high `limit` is your choice, and a length the system
 promises but cannot back still fills the memory.
 
 ---
@@ -1208,7 +1210,8 @@ write its file, since writes go by path and the path now resolves inside the new
 randomness comes from the `getrandom` syscall (Linux 3.17 and later), but where that call is
 unavailable or blocked (`ENOSYS`, or `EPERM` from a seccomp filter), the `getrandom` crate reads
 `/dev/urandom` instead on most Linux targets, x86-64 and AArch64 among them, through a descriptor
-it keeps open; if it had not opened it before the chroot, random calls fail with `Hardening`.
+it keeps open; if it had not opened it before the chroot, random calls fail with `RandomSource`
+*(0.10.0)*.
 AEAD, KDF, signing and passwords touch no files. A directory that is missing or cannot be opened
 or read is `Io`; one that is not a directory or is not empty, and any failure from the step into
 it up to the change of root, are `Hardening`.
@@ -1229,15 +1232,15 @@ use in two cases: where a seccomp filter blocks the call (`ENOSYS` or `EPERM`), 
 linked statically against glibc, where the `getrandom` crate does not find the function at run time.
 *(0.9.0)* After closing, `close_inherited_fds` asks the random source for one byte. Where the
 `/dev/urandom` descriptor was open before the call, the source no longer answers: the call returns
-`Hardening`, with the descriptors closed, and krypto hands out no random bytes for the rest of the
-process's life, also once another file has the descriptor's number. Everything that needs them
-answers `Hardening`: drawing random bytes, making a secret or a key, sealing, hashing a password,
-and creating or writing a store, and *(0.10.0)* making a hybrid or an HPKE key pair, signing
-with the hybrid, `hpke_seal`, `hpke_seal_with` and `hpke_upgrade`. A test that fails for another
-reason, such as a `/dev/urandom` that
-cannot be opened, is answered the same way. A later `close_inherited_fds` closes again and answers
-`Hardening` again. So the call must still come before anything has asked for random bytes. Where the
-fallback is in use and nothing had asked for random bytes before, the test itself makes the
+`RandomSource` *(0.10.0)*, with the descriptors closed, and krypto hands out no random bytes for
+the rest of the process's life, also once another file has the descriptor's number. Everything
+that needs them answers `RandomSource`: drawing random bytes, making a secret or a key, sealing,
+hashing a password, and creating or writing a store, and *(0.10.0)* making a hybrid or an HPKE
+key pair, signing with the hybrid, `hpke_seal`, `hpke_seal_with` and `hpke_upgrade`. A test that
+fails for another reason, such as a `/dev/urandom` that cannot be opened, is answered the same
+way. A later `close_inherited_fds` closes again and answers `RandomSource` again. So the call
+must still come before anything has asked for random bytes. Where the fallback is in use and
+nothing had asked for random bytes before, the test itself makes the
 `getrandom` crate open `/dev/urandom`, so one descriptor is open above stderr when the call returns
 `Ok`. The test covers krypto's own requests for random bytes: not other code in the program that
 reads random bytes, through the `getrandom` crate or a descriptor of its own, nor a file another
@@ -1264,7 +1267,7 @@ soon as it is released; another allocator, or other settings, can keep it in the
 ## `error` — `Error`
 
 ```rust
-pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, KeyNotFound, WrongKey, Rollback { file_counter: u64, min_counter: u64 } }   // Rollback: 0.9.0
+pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, KeyNotFound, WrongKey, Rollback { file_counter: u64, min_counter: u64 }, LockedMemory(String), RandomSource(String) }   // Rollback: 0.9.0; LockedMemory, RandomSource: 0.10.0
 ```
 `#[non_exhaustive]`. Implements `Display`, `std::error::Error` (its `source()` is the inner
 `io::Error` for `Io`, and `None` for the others) and `From<std::io::Error>`.
@@ -1272,7 +1275,9 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 | Variant | Means |
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
-| `Hardening` | a protection step or the environment failed: locked or protected memory, randomness, process hardening, Argon2 failing in `password::hash`, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.9.0)* Also `close_inherited_fds` when it finds the random source closed, and every request for random bytes after that: call it before anything asks for random bytes |
+| `Hardening` | a protection step or the environment failed: process hardening, ordinary memory that cannot be reserved, Argon2 failing in `password::hash` other than in drawing the salt, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.10.0)* Locked memory and the random source have answers of their own, `LockedMemory` and `RandomSource` |
+| `LockedMemory` | *(0.10.0)* locked memory for a secret could not be had: its pages could not be mapped, fenced, locked or excluded from dumps, or it is too large to map; the usual cause is `RLIMIT_MEMLOCK` (see `SecretBuf`). The secret is not made — never a verdict on the data; treated fail-closed |
+| `RandomSource` | *(0.10.0)* the random source did not answer: a request to the operating system for random bytes failed, krypto's own or the one Argon2 makes for the salt of `password::hash`, or `close_inherited_fds` found the source closed, after which every request for random bytes answers `RandomSource`: call it before anything asks for random bytes. Never a verdict on the data; treated fail-closed |
 | `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over `MAX_HPKE_ENVELOPE_BYTES`; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: *(0.10.0)* at an open, a store path with no file name or one that does not end in its file name, and something other than a regular file at the store path, a socket included; not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
 | `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed. *(0.10.0)* Any change to an HPKE envelope past its `FAFH` magic — cut short of its header, its `enc` or its tag, a version or an algorithm id krypto does not know, or longer than the KEM its header names allows, included — that leaves it within `MAX_HPKE_ENVELOPE_BYTES`, except at `hpke_open_with` an id changed to another algorithm krypto knows; and the wrong private key |
 | `KeyNotFound` | the name does not exist in the store |
@@ -1341,13 +1346,13 @@ How the Rust forms read in Python:
 | `usize`, `u8`, `u64` | `int`; a negative number, or one too large for the Rust type, is Python's `OverflowError`, raised before krypto runs |
 | A function on a type without `self`: `SecretBuf::from_vec`, `MasterKey::from_bytes`, `SecretStore::open`, … | A static method on the class: `SecretBuf.from_vec(…)`, `MasterKey.from_bytes(…)`, `SecretStore.open(…)`, … |
 | `Result<T, Error>` | `T`, or an exception; *(0.9.0)* so `hex.encode`, `base64.encode` and `base64.encode_nopad` return a `str` or raise |
-| `Error::Io`, `Hardening`, `Format`, `Auth`, `KeyNotFound`, `WrongKey`, `Rollback` *(0.9.0)* | `IoError`, `HardeningError`, `FormatError`, `AuthError`, `KeyNotFoundError`, `WrongKeyError`, `RollbackError`, all subclasses of `krypto_py.Error`, which is a subclass of `Exception`; they are at the module root and in `krypto_py.error`. `RollbackError` has the attributes `file_counter` and `min_counter` |
+| `Error::Io`, `Hardening`, `Format`, `Auth`, `KeyNotFound`, `WrongKey`, `Rollback` *(0.9.0)*, `LockedMemory` *(0.10.0)*, `RandomSource` *(0.10.0)* | `IoError`, `HardeningError`, `FormatError`, `AuthError`, `KeyNotFoundError`, `WrongKeyError`, `RollbackError`, `LockedMemoryError`, `RandomSourceError`, all subclasses of `krypto_py.Error`, which is a subclass of `Exception`; `LockedMemoryError` and `RandomSourceError` are subclasses of `HardeningError`, so a program that catches `HardeningError` catches them too; they are at the module root and in `krypto_py.error`. `RollbackError` has the attributes `file_counter` and `min_counter` |
 | `VERSION` | `VERSION`; `__version__` is the same version as Python spells it (`0.10.0-rc1` is `0.10.0rc1`), the same value for a release |
 | `SecretBuf::len`, `SecretString::len` | `len()`, and also Python's `len(secret)` |
 | `Alg::Aegis256`, `Preset::High`, `hpke::Kem::XWing`, `hpke::Aead::Aes256Gcm`, … | `Alg.Aegis256`, `password.Preset.High`, `hpke.Kem.XWing`, `hpke.Aead.Aes256Gcm`, …; all four compare with `==`, though Rust's `Preset` has no `PartialEq`. They also compare equal to their position as an `int` (0, 1, 2 — not the blob's `alg_id` or the HPKE id), and they are not hashable |
 | A value taken by value: `MasterKey::from_bytes(SecretBuf)`, `SecretStore::rotate(self, …)`, `SecretStore::upgrade(self)` | The object is consumed, also when the operation itself fails, and also when `upgrade` on a v2 store writes nothing; using it afterwards is a `ValueError`. An argument of the wrong type is rejected with `TypeError` before anything is consumed |
 | `expose(\|b\| …)`, `expose_str(\|s\| …)` | `expose(f)`, `expose_str(f)`: `f` is called with a copy, and what it returns is returned |
-| *(0.10.0)* `SecretBuf::fill_with(len, \|out\| …)`, `SecretBuf::fill_with_limit(len, limit, \|out\| …)` | `SecretBuf.fill_with(len, fill)`, `SecretBuf.fill_with_limit(len, limit, fill)`: over the limit is `FormatError` and locked memory that cannot be had is `HardeningError`, and on either `fill` is not called; nor is it when Python cannot make the `bytearray`, which raises Python's own exception; otherwise `fill` is called once with a `bytearray` of `len` zero bytes, also for `len` 0, and what it returns is ignored; an exception from `fill` comes through as it is, also when `fill` changed the length too, and no secret is made; a `bytearray` whose length `fill` changed is `FormatError` |
+| *(0.10.0)* `SecretBuf::fill_with(len, \|out\| …)`, `SecretBuf::fill_with_limit(len, limit, \|out\| …)` | `SecretBuf.fill_with(len, fill)`, `SecretBuf.fill_with_limit(len, limit, fill)`: over the limit is `FormatError` and locked memory that cannot be had is `LockedMemoryError`, and on either `fill` is not called; nor is it when Python cannot make the `bytearray`, which raises Python's own exception; otherwise `fill` is called once with a `bytearray` of `len` zero bytes, also for `len` 0, and what it returns is ignored; an exception from `fill` comes through as it is, also when `fill` changed the length too, and no secret is made; a `bytearray` whose length `fill` changed is `FormatError` |
 | `SecretStore<'a>` borrows the `MasterKey` | `SecretStore` keeps the `MasterKey` object alive |
 | `Debug` (redacted, where the type has it) | `repr()` on every class, and so printing, never the contents: `SecretBuf([REDACTED], len=N)` (`SecretBuf(<consumed>)` once consumed), `SecretString([REDACTED], len=N)`, `MasterKey([REDACTED])`, `DerivedKey([REDACTED])`, `SecretStore` |
 

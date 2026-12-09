@@ -133,7 +133,7 @@ What remains with the caller:
   system cannot give it, the process is ended rather than answered (SPEC-blob).
 - **The locked-memory limit,** which large values, many secrets alive at once, or a store with
   more entries than the limit has pages for can use up; then everything that makes a secret
-  fails with `Hardening`, and such a store cannot be rotated (SPEC-memory).
+  fails with `LockedMemory`, and such a store cannot be rotated (SPEC-memory).
 - **Contexts a sender cannot influence:** with krypto's own contexts and a store's public salt,
   a caller can be made to derive an entry key or a store's MAC key (SPEC-keys).
 - **Blobs that open under two keys.** No binding of a blob to one key is promised; with
@@ -341,4 +341,4 @@ Outside krypto:
 | 0.4 | 2026-12-06 | Where an X-Wing private key is while its public key is given |
 | 0.5 | 2026-12-06 | A secret the caller makes in place among what goes straight into protected memory |
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA too |
-| 0.7 | 2026-12-09 | The answer a change gives: an HPKE envelope over the limit for its KEM is `Auth`, and an id changed under an open that names its algorithms is among the exceptions |
+| 0.7 | 2026-12-09 | The answer a change gives: an HPKE envelope over the limit for its KEM is `Auth`, and an id changed under an open that names its algorithms is among the exceptions; the locked-memory limit used up gives `LockedMemory` |

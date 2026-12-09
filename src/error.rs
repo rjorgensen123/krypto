@@ -7,7 +7,8 @@ use std::fmt;
 ///
 /// `#[non_exhaustive]` so new variants can be added without a breaking change
 /// (`Format`/`Auth` arrived in 0.2, `KeyNotFound` in 0.3, `WrongKey` in 0.5,
-/// `Rollback` in 0.9). No variant carries key material or plaintext.
+/// `Rollback` in 0.9, `LockedMemory` and `RandomSource` in 0.10). No variant
+/// carries key material or plaintext.
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum Error {
@@ -16,11 +17,13 @@ pub enum Error {
     /// since such an open does not create one.
     Io(std::io::Error),
     /// A protection step could not be carried out, or the environment failed:
-    /// locked or protected memory, randomness, process hardening, or an
+    /// process hardening, ordinary memory that cannot be reserved, or an
     /// internal step. Treated fail-closed. It is never a verdict on whether
     /// data is genuine. One case comes from a file: a `SecretStore` write is
     /// refused because the store's counter is at its maximum, and the store
-    /// must be rotated before it can be written again.
+    /// must be rotated before it can be written again. Locked memory and the
+    /// random source have answers of their own, [`Error::LockedMemory`] and
+    /// [`Error::RandomSource`] (0.10.0).
     Hardening(String),
     /// The input has the wrong shape: not a krypto blob, a key of the wrong
     /// length or encoding, a signature of the wrong length, or a malformed PHC
@@ -77,6 +80,19 @@ pub enum Error {
         /// The minimum counter the caller anchored to.
         min_counter: u64,
     },
+    /// Locked memory for a secret could not be had (0.10.0): the page size
+    /// could not be read, the secret is too large to map, or its pages could
+    /// not be mapped, fenced with guard pages, locked in RAM or, on Linux,
+    /// kept out of core dumps. The usual cause is the locked-memory limit
+    /// (`RLIMIT_MEMLOCK`). Treated fail-closed: the secret is not made, and
+    /// never placed in ordinary memory instead. It is never a verdict on
+    /// whether data is genuine.
+    LockedMemory(String),
+    /// The random source did not answer (0.10.0): the operating system's
+    /// random generator failed, or `close_inherited_fds` found the source
+    /// closed, after which krypto hands out no random bytes in the process.
+    /// Treated fail-closed. It is never a verdict on whether data is genuine.
+    RandomSource(String),
 }
 
 impl fmt::Display for Error {
@@ -101,6 +117,8 @@ impl fmt::Display for Error {
                  required minimum {min_counter} — the file is an older copy than the caller \
                  has seen"
             ),
+            Error::LockedMemory(m) => write!(f, "locked memory error: {m}"),
+            Error::RandomSource(m) => write!(f, "random source error: {m}"),
         }
     }
 }
