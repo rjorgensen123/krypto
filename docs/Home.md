@@ -38,7 +38,7 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 | **Store and check passwords** | the check takes as long whether the password is right or wrong |
 | **Unlock data with a password** | the key is derived, and no password hash is stored beside the data; the encrypted data itself can still be used to test guesses |
 | **Put a seal on something** | so it can be proven unchanged afterwards |
-| **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), for new use; *(0.10.0)* Ed25519 alone and ECDSA P-256 are on the way out — prove a message came from you |
+| **Sign and verify** | ML-DSA-65 with Ed25519 (the post-quantum hybrid), for new use; *(0.10.0)* ML-DSA-65 alone, for the key of an X.509 certificate; *(0.10.0)* Ed25519 alone and ECDSA P-256 are on the way out — prove a message came from you |
 | **Agree on a key with a peer** | X25519 — the foundation under sealed envelopes of the program's own format; *(0.10.0)* krypto's own envelope is `hpke`, the next row |
 | **Seal a message to a public key** | HPKE (RFC 9180) base mode, one-shot — the standard envelope, and the path to post-quantum KEMs; *(0.10.0)* the recipient stores the private key alone, and `hpke_kem_public` gives the public key again |
 | **The small utilities everyone needs** | canonical hex, plain SHA-256, constant-time comparison, randomness for non-secrets |
@@ -96,6 +96,7 @@ their own variant. Here is what actually runs, with a reference for each:
 | Hash | SHA-256 (SHA-2) | [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) |
 | Password hashing and key derivation | Argon2id | [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) |
 | Signatures — **for new use** | ML-DSA-65 with Ed25519, the hybrid (`id-MLDSA65-Ed25519-SHA512`) | [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073) · ML-DSA: [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) |
+| Signatures — **for the key of an X.509 certificate** *(0.10.0)* | ML-DSA-65 alone, pure, with the empty context; the private key in the PKCS#8 seed form | [RFC 9881](https://www.rfc-editor.org/rfc/rfc9881) · [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) |
 | Signatures — **on the way out** *(0.10.0)* | Ed25519, used alone | [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) |
 | Signatures — **on the way out** *(0.10.0)* | ECDSA P-256 (SHA-256, deterministic) | [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) · [RFC 6979](https://www.rfc-editor.org/rfc/rfc6979) |
 | Key agreement | X25519 | [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) |

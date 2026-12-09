@@ -41,8 +41,11 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
     over_kem_limit.resize(kem_limit + 1, 0);
     // A hybrid signing key one byte short, of the bytes 0x5a.
     let short_hybrid_key = SecretBuf::from_vec(vec![0x5a; 63]).unwrap();
+    // An ML-DSA-65 private key of the right length, of the bytes 0x5a, which
+    // is not the seed form.
+    let mldsa65_key_not_pkcs8 = SecretBuf::from_vec(vec![0x5a; 54]).unwrap();
 
-    let cases: [(Error, &str); 15] = [
+    let cases: [(Error, &str); 16] = [
         (
             krypto::open(&other, &blob).unwrap_err(),
             "authentication failure",
@@ -112,6 +115,10 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
         (
             sign::mldsa65_ed25519_sign(&short_hybrid_key, b"ctx/v1", PLAINTEXT.as_bytes())
                 .unwrap_err(),
+            "format error",
+        ),
+        (
+            sign::mldsa65_sign(&mldsa65_key_not_pkcs8, PLAINTEXT.as_bytes()).unwrap_err(),
             "format error",
         ),
     ];

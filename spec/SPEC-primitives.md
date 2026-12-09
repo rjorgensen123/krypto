@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Status:** draft · **Spec version:** 0.4 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature from krypto 0.10.0
+**Status:** draft · **Spec version:** 0.5 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature and ML-DSA-65 alone from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -22,11 +22,13 @@ check, base64 beside hex.
 
 ## 2. Signatures
 
-krypto has one signature for new use, the hybrid, and two older schemes that are on the way out.
+krypto has one signature for new use, the hybrid; ML-DSA-65 alone for the key of an X.509
+certificate (section 2.3); and two older schemes that are on the way out.
 
 | Scheme | Standing | Private key | Public key | Signature |
 |---|---|---|---|---|
 | ML-DSA-65 with Ed25519, the hybrid | for new use | 64 bytes: a 32-byte ML-DSA seed, then a 32-byte Ed25519 seed | 1984 bytes: the ML-DSA-65 public key (1952), then the Ed25519 public key (32) | 3373 bytes: the ML-DSA-65 signature (3309), then the Ed25519 signature (64) |
+| ML-DSA-65 alone | for the key of an X.509 certificate | PKCS#8 in DER holding the 32-byte seed, 54 bytes | 1952 bytes | 3309 bytes |
 | Ed25519 | on the way out | a 32-byte seed | 32 bytes | 64 bytes |
 | ECDSA over P-256 with SHA-256 | on the way out | PKCS#8 in DER, at most 512 bytes | a SEC 1 point: 65 bytes uncompressed; 33 bytes, compressed or compact, is also taken when verifying | ASN.1 DER, at most 72 bytes |
 
@@ -154,6 +156,35 @@ who signed something with a key from someone else. Otherwise, for Ed25519 and EC
 that does not hold is `Auth`; a key of the wrong form, a signature of the wrong length or
 encoding, and anything over its limit are `Format`.
 
+### 2.3 ML-DSA-65 alone, for the key of an X.509 certificate
+
+X.509 carries ML-DSA-65 alone, not the hybrid: RFC 9881 gives the key and the signature of a
+certificate, and TLS 1.3 signs its handshake with that key. A program whose certificate holds an
+ML-DSA-65 key and that signs or verifies with the same key outside the handshake needs ML-DSA-65
+on its own. krypto offers it for that use; where the caller is free to choose, what is new is
+signed with the hybrid.
+
+**The forms are those of RFC 9881.** The private key is PKCS#8 in DER holding the 32-byte seed,
+the form RFC 9881 recommends: 54 bytes. krypto takes that form and no other, so the expanded form
+and the form with both are a format error. The public key is the 1952 bytes FIPS 204 encodes, as
+they stand in the certificate; a signature is the 3309 bytes FIPS 204 encodes. The certificate
+itself is the caller's.
+
+**Pure ML-DSA, with the empty context,** as RFC 9881 prescribes: no pre-hash, and no context of
+the caller's. Signing is randomized, as for the hybrid; a verifier cannot tell a randomized
+signature from a deterministic one. The bytes of a signature do not say which scheme made them;
+the caller says so by the operation it calls.
+
+**The answers.** A signature that does not hold, also one that cannot be decoded, is `Auth`. A
+key or a signature of the wrong length, a private key that is not the seed form for ML-DSA-65,
+and a message over its limit are `Format`. A weak public key is accepted, as for the hybrid:
+whose key it is belongs to the caller.
+
+**In memory.** The private key is in protected memory, and krypto writes a new one there itself.
+To make a key pair, to give the public key of a private key and to sign, the key is expanded from
+its seed in ordinary memory for the length of the operation and is then wiped, and the stack is
+overwritten after each of the three (SPEC-memory).
+
 ## 3. Key agreement
 
 X25519: each side has a 32-byte private key and a 32-byte public key, and the two sides arrive
@@ -245,6 +276,7 @@ This table gives the check each algorithm has; SPEC-krypto says how correctness 
 | Argon2id | none | keys under the two lighter presets; krypto's hashes under all three presets verify there, and one parameter set is checked the other way |
 | Ed25519, ECDSA P-256 | RFC 8032, RFC 6979 | both ways, with their key forms |
 | ML-DSA-65 with Ed25519 | RFC 10073, Appendix E: the two published signatures are verified with the published public key; signing is randomized, so a signature krypto makes with the published private key is verified with that public key, not compared | none |
+| ML-DSA-65 alone | RFC 9881, Appendix C: the published private key gives the published public key and is the PKCS#8 krypto writes for its seed, and the self-signed certificate's signature verifies; NIST's ACVP vectors for key generation, and its verification case with the empty context | none |
 | X25519 | RFC 7748 | the agreed secret |
 | base64 | RFC 4648 | both ways |
 | hex | none | none; fixed values in krypto's own tests |
@@ -264,7 +296,8 @@ Outside krypto:
 - RFC 8032 — Ed25519; RFC 7748 — X25519
 - FIPS 186-5 — ECDSA; RFC 6979 — deterministic signing; RFC 5208 — PKCS#8; SEC 1 — the
   encoding of a point
-- RFC 10073 — Composite ML-DSA, the hybrid of ML-DSA-65 and Ed25519; FIPS 204 — ML-DSA
+- RFC 10073 — Composite ML-DSA, the hybrid of ML-DSA-65 and Ed25519; FIPS 204 — ML-DSA;
+  RFC 9881 — ML-DSA in X.509, its key forms
 - FIPS 180-4 — SHA-256; RFC 2104 — HMAC; RFC 5869 — HKDF; RFC 4648 — base64 and hex
 - RFC 10032 — AEGIS-256
 - draft-irtf-cfrg-xchacha (earlier draft-arciszewski-xchacha), with RFC 8439 for the
@@ -279,3 +312,4 @@ Outside krypto:
 | 0.2 | 2026-12-05 | The hybrid signature ML-DSA-65 with Ed25519 for new use; Ed25519 and ECDSA P-256 on the way out; HPKE as the one exception for a message sealed to a public key |
 | 0.3 | 2026-12-06 | An old key vouching for a new hybrid key during the move to the hybrid; the rule against reusing key material kept apart from the move |
 | 0.4 | 2026-12-09 | Random bytes: protected memory that cannot be had is `LockedMemory`, and a source that does not give them is `RandomSource` |
+| 0.5 | 2026-12-09 | ML-DSA-65 alone, for the key of an X.509 certificate (section 2.3) |

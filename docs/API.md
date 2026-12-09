@@ -88,7 +88,9 @@ sign or verify, the bytes `hex` and `base64` encode or decode to, the content of
 `hpke_upgrade` take. *(0.10.0)* The hybrid signature's sizes are exact:
 `sign::MLDSA65_ED25519_PRIVATE_LEN` (64), `sign::MLDSA65_ED25519_PUBLIC_LEN` (1984) and
 `sign::MLDSA65_ED25519_SIG_LEN` (3373) bytes, and another length is `Format`; its context is at
-most `sign::MLDSA65_ED25519_MAX_CONTEXT_BYTES` (255) bytes. Store names have their own rules (below). An input over its cap is `Format`. ⚠ *(0.9.0)* That holds also for
+most `sign::MLDSA65_ED25519_MAX_CONTEXT_BYTES` (255) bytes. *(0.10.0)* The sizes of
+ML-DSA-65 alone are exact too: `sign::MLDSA65_PKCS8_LEN` (54), `sign::MLDSA65_PUBLIC_LEN` (1952) and
+`sign::MLDSA65_SIG_LEN` (3309) bytes, and another length is `Format`. Store names have their own rules (below). An input over its cap is `Format`. ⚠ *(0.9.0)* That holds also for
 what was accepted before: a blob over the limit that an older krypto sealed does not open, and a
 password over 1024 bytes is not hashed, verified or used to derive a key.
 
@@ -133,7 +135,8 @@ memory onto the stack, and X-Wing expands it into the ML-KEM decapsulation key a
 secret in ordinary memory; X-Wing wipes these when they are dropped, and the stack is
 overwritten afterwards. *(0.10.0)* For the hybrid signature, the ML-DSA key is expanded from its
 seed in ordinary memory, to make a key pair, to give the public key of a private key and to
-sign; it is there for the length of the call and is wiped when it is dropped.
+sign; it is there for the length of the call and is wiped when it is dropped. *(0.10.0)* The
+same holds for ML-DSA-65 alone, whose new private key krypto writes straight into locked memory.
 [SPEC-memory](../spec/SPEC-memory.md) says where a secret is at each step, and what the
 protection does not reach.
 
@@ -212,7 +215,11 @@ krypto overwrites the stack after `sign::mldsa65_ed25519_keypair`, `mldsa65_ed25
 optimised build and about 515 KiB in a debug build, as measured on x86-64 Linux, and a thread
 that calls them needs a little more: measured there, they run on a thread with a stack of
 320 KiB in an optimised build and 576 KiB in a debug build, and not on one of 290 KiB or
-515 KiB. The HPKE operations, with their overwrite, run on a thread with a stack of 96 KiB in an
+515 KiB. *(0.10.0)* The same holds for ML-DSA-65 alone: krypto overwrites the stack after
+`sign::mldsa65_keypair`, `mldsa65_public` and `mldsa65_sign`. With the overwrite these three use about 289 KiB of stack in an
+optimised build and about 466 KiB in a debug build, as measured on x86-64 Linux, and they run on a
+thread with a stack of 296 KiB in an optimised build and 472 KiB in a debug build, and not on one
+of 288 KiB or 464 KiB. The HPKE operations, with their overwrite, run on a thread with a stack of 96 KiB in an
 optimised build and 192 KiB in a debug build. *(0.10.0)* The curve arithmetic of X25519, Ed25519
 and ECDSA P-256 leaves copies of the private key in the same way, and krypto overwrites the stack
 after `exchange::x25519_keypair`, `x25519_public` and `x25519_shared`, `sign::ed25519_keypair`,
@@ -801,6 +808,15 @@ then the Ed25519 seed), a 1984-byte public key (the ML-DSA-65 public key, 1952 b
 Ed25519 public key) and a 3373-byte signature (the ML-DSA-65 signature, 3309 bytes, then the
 Ed25519 signature).
 
+*(0.10.0)* ML-DSA-65 alone (`sign::mldsa65_*`) is the signature for the key of an X.509
+certificate: RFC 9881 gives that key and its signature, and TLS 1.3 signs its handshake with the
+key. It is for a program whose certificate holds an ML-DSA-65 key and that signs or verifies with
+the same key outside the handshake; where the caller is free to choose, what is new is signed with
+the hybrid. Its forms are those of RFC 9881: the private key is PKCS#8 DER holding the 32-byte
+seed, the seed form, 54 bytes; the public key is the 1952 bytes FIPS 204 encodes, as they stand in
+the certificate; a signature is the 3309 bytes FIPS 204 encodes. The certificate itself is the
+caller's.
+
 Ed25519 with **raw** keys (32-byte seed/public, 64-byte signature) and ECDSA P-256 with a
 **PKCS#8** private key, a **SEC1** public point (65 bytes, leading `0x04`; verification also takes
 the 33-byte forms: compressed, leading `0x02` or `0x03`, and compact, leading `0x05`) and an
@@ -821,11 +837,19 @@ pub const MLDSA65_ED25519_PRIVATE_LEN: usize = 64;    // 0.10.0
 pub const MLDSA65_ED25519_PUBLIC_LEN: usize = 1984;   // 0.10.0
 pub const MLDSA65_ED25519_SIG_LEN: usize = 3373;      // 0.10.0
 pub const MLDSA65_ED25519_MAX_CONTEXT_BYTES: usize = 255;   // 0.10.0
+pub const MLDSA65_PUBLIC_LEN: usize = 1952;   // 0.10.0
+pub const MLDSA65_SIG_LEN: usize = 3309;      // 0.10.0
+pub const MLDSA65_PKCS8_LEN: usize = 54;      // 0.10.0
 
 pub fn mldsa65_ed25519_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;   // 0.10.0
 pub fn mldsa65_ed25519_public(private: &SecretBuf) -> Result<Vec<u8>, Error>;   // 0.10.0
 pub fn mldsa65_ed25519_sign(private: &SecretBuf, context: &[u8], message: &[u8]) -> Result<Vec<u8>, Error>;   // 0.10.0
 pub fn mldsa65_ed25519_verify(public: &[u8], context: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // 0.10.0
+
+pub fn mldsa65_keypair() -> Result<(SecretBuf, Vec<u8>), Error>;   // (PKCS#8 seed form, 1952B); 0.10.0
+pub fn mldsa65_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error>;   // 0.10.0
+pub fn mldsa65_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error>;   // 0.10.0
+pub fn mldsa65_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error>;   // 0.10.0
 
 pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error>;   // deprecated (0.10.0)
 pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error>;   // deprecated (0.10.0)
@@ -871,6 +895,30 @@ Signing is randomized, so the bytes of a hybrid signature do not identify it; RF
 the hybrid is not strongly unforgeable against an adversary with a quantum computer. Tested
 against RFC 10073, Appendix E: the two published signatures verify with the published public key,
 and a signature krypto makes with the published private key verifies with it.
+
+*(0.10.0)* **ML-DSA-65 alone.** Pure ML-DSA with the empty context, as RFC 9881 prescribes: no
+pre-hash, and no context of the caller's. `mldsa65_keypair` writes the private key itself, straight
+into locked memory: the fixed 22-byte PKCS#8 prefix, then a 32-byte seed drawn from krypto's random
+source into place; it gives the key with its public key. `mldsa65_public` gives the public key of
+a private key, the same bytes. `mldsa65_sign` signs randomized, with randomness from krypto's own
+source, so two signatures over the same message differ; a verifier cannot tell such a signature
+from a deterministic one. Only the seed form is taken: inside `SecretBuf::expose`, krypto checks
+that the first 22 bytes are that fixed prefix and hands ML-DSA the seed that follows, without a
+copy. The expanded form, the form with both, and any other algorithm or parameters are `Format`. The bytes of a signature do not say which scheme
+made them; the caller says so by the function it calls.
+
+The checks come in this order. `mldsa65_sign`: a message over `MAX_DATA_BYTES` and a private key
+that is not 54 bytes → `Format`; then a private key that is not the seed form for ML-DSA-65 →
+`Format`; then a failure of the random source → `RandomSource`, and a signing step that fails for
+a reason no input can cause → `Hardening`. `mldsa65_public`: a private key that is not 54 bytes,
+then one that is not the seed form → `Format`. `mldsa65_keypair`: a failure of the random source
+→ `RandomSource`. `mldsa65_verify`: a message over `MAX_DATA_BYTES`, a public key that is not 1952
+bytes and a signature that is not 3309 bytes → `Format`; then a signature that does not decode or
+does not verify → `Auth`. A weak public key is accepted: whose key it is belongs to the caller.
+Tested against RFC 9881, Appendix C: the published private key gives the published public key and
+is, byte for byte, the prefix krypto writes followed by its seed, and the signature of the
+self-signed certificate verifies; and against NIST's ACVP vectors: three key generation cases, and
+the verification case with the empty context, which does not verify.
 
 A signature that does not hold → `Auth`. For Ed25519, a public key that is not 32 bytes or not a
 point on the curve, and a signature that is not 64 bytes, are `Format`; in a signature of 64 bytes,
@@ -1235,8 +1283,8 @@ linked statically against glibc, where the `getrandom` crate does not find the f
 `RandomSource` *(0.10.0)*, with the descriptors closed, and krypto hands out no random bytes for
 the rest of the process's life, also once another file has the descriptor's number. Everything
 that needs them answers `RandomSource`: drawing random bytes, making a secret or a key, sealing,
-hashing a password, and creating or writing a store, and *(0.10.0)* making a hybrid or an HPKE
-key pair, signing with the hybrid, `hpke_seal`, `hpke_seal_with` and `hpke_upgrade`. A test that
+hashing a password, and creating or writing a store, and *(0.10.0)* making a hybrid, an
+ML-DSA-65 or an HPKE key pair, signing with the hybrid or with ML-DSA-65, `hpke_seal`, `hpke_seal_with` and `hpke_upgrade`. A test that
 fails for another reason, such as a `/dev/urandom` that cannot be opened, is answered the same
 way. A later `close_inherited_fds` closes again and answers `RandomSource` again. So the call
 must still come before anything has asked for random bytes. Where the fallback is in use and

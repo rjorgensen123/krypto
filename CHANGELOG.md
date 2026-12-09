@@ -155,6 +155,13 @@ hardening of the process and the rest. ⚠ A Rust caller that matches `Hardening
 the new variant. In Python, `LockedMemoryError` and `RandomSourceError` are subclasses of
 `HardeningError`, so code that catches it still does.
 
+### Added — ML-DSA-65 alone, for the key of an X.509 certificate *(2026-12-09)*
+
+`sign::mldsa65_keypair`, `mldsa65_public`, `mldsa65_sign` and `mldsa65_verify` sign and verify
+with plain ML-DSA-65 (FIPS 204, empty context): the private key is PKCS#8 in the seed form of
+RFC 9881, the public key and signature as a certificate holds them. Also in Python. The hybrid
+stays the signature for new use.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

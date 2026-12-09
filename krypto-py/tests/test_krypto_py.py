@@ -752,6 +752,23 @@ def test_mldsa65_ed25519_sign_and_verify():
         sign.mldsa65_ed25519_sign(private, bytes(256), b"message")
 
 
+def test_mldsa65_sign_and_verify():
+    """ML-DSA-65 alone (0.10.0): the sizes are Rust's, a key pair signs and
+    verifies without a warning, another message is `AuthError`, and a private
+    key of the wrong length is `FormatError`."""
+    assert (sign.MLDSA65_PKCS8_LEN, sign.MLDSA65_PUBLIC_LEN, sign.MLDSA65_SIG_LEN) == (54, 1952, 3309)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pkcs8, public = sign.mldsa65_keypair()
+        assert sign.mldsa65_public(pkcs8) == public
+        sig = sign.mldsa65_sign(pkcs8, b"message")
+        sign.mldsa65_verify(public, b"message", sig)
+    with pytest.raises(k.AuthError):
+        sign.mldsa65_verify(public, b"other message", sig)
+    with pytest.raises(k.FormatError):
+        sign.mldsa65_sign(k.SecretBuf.from_vec(bytes(53)), b"message")
+
+
 def test_ed25519_and_ecdsa_warn_and_the_hybrid_does_not():
     """Ed25519 and ECDSA P-256 used alone are deprecated (0.10.0): a call gives
     a `DeprecationWarning` with the note; no function of the hybrid gives one."""

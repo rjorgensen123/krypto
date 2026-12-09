@@ -149,6 +149,9 @@ const HYBRID_SIG: &str = "\
     1a1f23285a828dc7d4e6fe495458aefe0f1a2f3f668092a4bf104a768eb0bb000000000000000005101b20292ff6ba2c\
     fb9cc70ede2321f86c071170f4d78440f445daa176d53bb8f5b82706c2d2420d4729470df46505640a5a4032f4f6a943\
     bf7df19c7f3741816ab31d6203";
+/// RFC 9881, Appendix C.1.2.1: the ML-DSA-65 private key in the seed form.
+const MLDSA65_PKCS8: &str = "3034020100300b060960864801650304031204228020\
+                             000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 /// RFC 7748 §6.1: Alice's private key and Bob's public key.
 const X25519_ALICE: &str = "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a";
 const X25519_BOB: &str = "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f";
@@ -272,6 +275,11 @@ fn no_broken_input_makes_krypto_panic() {
     let p256 = vec![[unhex(P256_PUBLIC), unhex(P256_SIG)].concat()];
     let hybrid = vec![[unhex(HYBRID_PK), unhex(HYBRID_SIG)].concat()];
     let (hybrid_context, hybrid_message) = (unhex(HYBRID_CTX), unhex(HYBRID_M));
+    // A new ML-DSA-65 key pair's public key and a signature over "m".
+    let (mldsa65_private, mldsa65_public) = sign::mldsa65_keypair().unwrap();
+    let mldsa65_sig = sign::mldsa65_sign(&mldsa65_private, b"m").unwrap();
+    let mldsa65 = vec![[mldsa65_public, mldsa65_sig].concat()];
+    let mldsa65_pkcs8 = vec![unhex(MLDSA65_PKCS8)];
     let bob = vec![unhex(X25519_BOB)];
     // One valid envelope (to Alice's public key, so `alice` can open it) as the
     // mutation target's starting input.
@@ -283,7 +291,7 @@ fn no_broken_input_makes_krypto_panic() {
     let (_, xw_pub) = hpke::hpke_kem_keypair().unwrap();
     hpke_envelopes.push(hpke::hpke_seal(&xw_pub, b"ctx", b"aad", &sample).unwrap());
     let master_bytes = vec![(0u8..32).collect()];
-    // The rounds follow what a call costs in a debug build, about 5 to 7 s in all.
+    // The rounds follow what a call costs in a debug build, about 7 to 8 s in all.
     // `password::verify` runs Argon2 (64 MiB or more) whenever its broken input
     // is still a PHC string it accepts, so it has few rounds.
     let targets = vec![
@@ -326,6 +334,20 @@ fn no_broken_input_makes_krypto_panic() {
         target("sign::mldsa65_ed25519_verify", 100, hybrid, |b| {
             let (public, sig) = split(b, 1984);
             sign::mldsa65_ed25519_verify(public, &hybrid_context, &hybrid_message, sig).is_ok()
+        }),
+        target("sign::mldsa65_verify", 100, mldsa65, |b| {
+            let (public, sig) = split(b, 1952);
+            sign::mldsa65_verify(public, b"m", sig).is_ok()
+        }),
+        target("sign::mldsa65_public", 100, mldsa65_pkcs8.clone(), |b| {
+            SecretBuf::from_vec(b.to_vec())
+                .and_then(|key| sign::mldsa65_public(&key))
+                .is_ok()
+        }),
+        target("sign::mldsa65_sign", 50, mldsa65_pkcs8, |b| {
+            SecretBuf::from_vec(b.to_vec())
+                .and_then(|key| sign::mldsa65_sign(&key, b"m"))
+                .is_ok()
         }),
         target("exchange::x25519_shared", 2000, bob, |b| {
             exchange::x25519_shared(&alice, b).is_ok()

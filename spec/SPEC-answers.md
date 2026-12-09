@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Status:** draft · **Spec version:** 0.5 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.6 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -138,6 +138,7 @@ checked.
 | A password; a stored password hash | at most 1024; at most 512 bytes | |
 | A hybrid signature (ML-DSA-65 with Ed25519): private key, public key, signature | exactly 64, 1984 and 3373 bytes | The sizes RFC 10073 gives |
 | A context for a hybrid signature | at most 255 bytes; it may be empty | The limit of RFC 10073 and FIPS 204, where its length is one byte |
+| An ML-DSA-65 signature alone: private key, public key, signature | exactly 54, 1952 and 3309 bytes | The seed form of RFC 9881, and the sizes FIPS 204 gives |
 | An ECDSA P-256 public key, signature, private key | at most 65, 72 and 512 bytes | The uncompressed point and the largest DER signature |
 | An Ed25519 seed, public key, signature; an X25519 key; a key id field | exactly 32, 32, 64; 32; 16 bytes | The sizes the standards and the blob layout give |
 
@@ -175,3 +176,4 @@ Outside krypto: none.
 | 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |
 | 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
 | 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made; locked memory that cannot be had is `LockedMemory`, and a random source that does not answer is `RandomSource`, two classes of their own beside `Hardening`, a salt Argon2 cannot draw included |
+| 0.6 | 2026-12-09 | The limits for ML-DSA-65 alone |

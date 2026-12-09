@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Status:** draft · **Spec version:** 0.7 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.8 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -91,7 +91,8 @@ newly generated ECDSA or X-Wing private key and a master key read from a file ex
 ordinary memory for the length of the operation, are copied into protected memory, and the
 ordinary buffer is wiped. For the hybrid signature, the ML-DSA key is expanded from its seed in
 ordinary memory, to make a key pair, to give the public key of a private key and to sign; it is
-there for the length of the operation and is then wiped (SPEC-primitives). When an HPKE
+there for the length of the operation and is then wiped (SPEC-primitives); the same holds for
+ML-DSA-65 alone, whose new private key krypto writes straight into protected memory. When an HPKE
 envelope is opened or upgraded with an X-Wing private key, or the public key of one is given,
 the key is copied out of protected memory, and the implementation of X-Wing expands it into the
 ML-KEM decapsulation key and an X25519 secret in ordinary memory; its objects are wiped when
@@ -116,7 +117,8 @@ and last hash.
 and hashing or checking a password or deriving a key from one; after making an HPKE key pair,
 giving the public key of an HPKE private key, and sealing, opening or upgrading an HPKE
 envelope; and after the three operations of the hybrid signature that use the private key:
-making a key pair, giving the public key of a private key, and signing; and after the
+making a key pair, giving the public key of a private key, and signing; the same three of
+ML-DSA-65 alone; and after the
 operations of key agreement and of signing with Ed25519 or ECDSA that use a private key: making
 a key pair, giving the public key of a private key, agreeing on a secret, and signing. Verifying
 a signature uses no secret and is not followed by an overwrite. This is a measure, not a
@@ -222,3 +224,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | 0.5 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA |
 | 0.7 | 2026-12-09 | Protected memory that cannot be had is `LockedMemory`, and random bytes that cannot be had are `RandomSource`, two answers of their own beside `Hardening` |
+| 0.8 | 2026-12-09 | ML-DSA-65 alone: where its key is, and the stack overwrite after its three private-key operations |

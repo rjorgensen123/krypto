@@ -1,6 +1,6 @@
 # THREAT-MODEL — what krypto protects, against whom, and what it leaves to the caller
 
-**Status:** draft · **Spec version:** 0.7 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.8 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document says what krypto is meant to withstand, so that the design can be judged and not
 only the code: what is protected, who is on the other side, what krypto promises against each
@@ -149,7 +149,7 @@ What remains with the caller:
 - **Where a secret is:** derived keys, keys from passwords, random secrets and a secret the
   caller makes in place go straight into protected memory; a decrypted plaintext, an agreed
   secret, a new ECDSA or X-Wing private key, a key read from a file and the ML-DSA key expanded
-  for a hybrid signature, a key pair or the public key of a private key are in ordinary memory for the length of the operation, and that buffer
+  for a hybrid signature or for ML-DSA-65 alone, a key pair or the public key of a private key are in ordinary memory for the length of the operation, and that buffer
   is then wiped; an X-Wing private key that opens or upgrades an envelope, or whose public key
   is given, is copied out of protected memory and expanded into the ML-KEM decapsulation key
   and an X25519 secret in ordinary memory, wiped when dropped, with the stack overwritten
@@ -203,7 +203,8 @@ passwords come from the caller.
 With Ed25519 sound, a signature that passes the strict check was made with the private key
 belonging to the public key; key agreement refuses the all-zero result a peer could force.
 A hybrid signature holds as long as either ML-DSA or Ed25519 does and SHA-512 is collision
-resistant (section 4.8).
+resistant (section 4.8). ML-DSA-65 alone, for the key of an X.509 certificate, holds as long as
+ML-DSA does.
 Beyond that krypto promises less than callers often assume (SPEC-primitives). An ECDSA
 signature has a second valid form, which krypto accepts, and two hybrid signatures over the
 same message differ, so the bytes of a signature do not identify it: a caller does not use
@@ -342,3 +343,4 @@ Outside krypto:
 | 0.5 | 2026-12-06 | A secret the caller makes in place among what goes straight into protected memory |
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA too |
 | 0.7 | 2026-12-09 | The answer a change gives: an HPKE envelope over the limit for its KEM is `Auth`, and an id changed under an open that names its algorithms is among the exceptions; the locked-memory limit used up gives `LockedMemory` |
+| 0.8 | 2026-12-09 | ML-DSA-65 alone, for the key of an X.509 certificate: what it promises and where its key is |

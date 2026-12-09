@@ -40,12 +40,18 @@ argon2 = { version = "0.6", features = ["zeroize"] }
 subtle = "2"
 ed25519-dalek = "3"
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
-# The ML-DSA half of the hybrid signature. `rand_core` gives the randomized
-# signing that draws from krypto's own random source; `zeroize` wipes the
-# expanded signing key when it is dropped. The default `getrandom` is left off.
+# ML-DSA-65, alone and as the ML-DSA half of the hybrid signature. `rand_core`
+# gives the randomized signing that draws from krypto's own random source;
+# `zeroize` wipes the expanded signing key when it is dropped. The default
+# `getrandom` is left off.
 ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "rand_core", "zeroize"] }
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 x-wing = { version = "0.1.1", features = ["zeroize"] }
+
+[dev-dependencies]
+# ML-DSA's own PKCS#8 encoder, for the test that compares the private key
+# krypto writes with it.
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "pkcs8"] }
 
 # argon2 in debug builds is painfully slow (the High preset costs ~30 s per
 # hash); optimize just that dependency so `cargo test` stays usable. Release

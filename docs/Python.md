@@ -339,6 +339,15 @@ bytes, the public key 1984 and a signature 3373. A Python thread whose stack is 
 these calls, as one set with `threading.stack_size` can be, ends the interpreter; [API](API.md)
 gives the stack they need.
 
+*(0.10.0)* **ML-DSA-65 alone**, for the key of an X.509 certificate, is `sign.mldsa65_keypair()`,
+`sign.mldsa65_public(pkcs8)`, `sign.mldsa65_sign(pkcs8, message)` and
+`sign.mldsa65_verify(public, message, signature)`, with no context and no warning. The private key
+is PKCS#8 in the seed form of RFC 9881, `sign.MLDSA65_PKCS8_LEN` (54) bytes in a `SecretBuf`; the
+public key is `sign.MLDSA65_PUBLIC_LEN` (1952) bytes, as in the certificate, and a signature
+`sign.MLDSA65_SIG_LEN` (3309). Another form or length raises `FormatError`, a signature that does
+not hold `AuthError`. The same thread stack note holds; when to use it rather than the hybrid:
+[ML-DSA-65 alone](Usage.md#ml-dsa-65-alone-for-the-key-of-an-x509-certificate).
+
 *(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
 quantum computer. They work as before in this version, and each call of one of their nine
 functions in `sign` gives a `DeprecationWarning` with the same note as in Rust; a later version

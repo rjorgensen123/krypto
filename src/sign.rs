@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Signatures: ML-DSA-65 with Ed25519 (the hybrid of RFC 10073), Ed25519 (raw
-//! keys) and ECDSA P-256 (PKCS#8 / SEC1 / DER).
+//! Signatures: ML-DSA-65 with Ed25519 (the hybrid of RFC 10073), ML-DSA-65
+//! alone (RFC 9881), Ed25519 (raw keys) and ECDSA P-256 (PKCS#8 / SEC1 / DER).
 //!
 //! Exists so no consumer rolls its own signature layer — nettls went straight
 //! to `ring` for exactly this. The forms are chosen to
@@ -20,6 +20,16 @@
 //!   making a key pair, giving the public key of a private key and signing, a
 //!   measure and not a guarantee. See [`mldsa65_ed25519_sign`] and
 //!   [`mldsa65_ed25519_verify`].
+//! - **ML-DSA-65 alone** (0.10.0): the signature for the key of an X.509
+//!   certificate, in the forms of RFC 9881: the private key as PKCS#8 DER in
+//!   the seed form (54 bytes), the 1952-byte public key as it stands in the
+//!   certificate, and a 3309-byte signature. Pure ML-DSA with the empty
+//!   context, and signing is randomized. A key or a signature of the wrong
+//!   length, a private key that is not the seed form and a message over its
+//!   limit are `Format`; a signature that does not decode or does not verify
+//!   is `Auth`. The stack is overwritten after the three operations that use
+//!   the private key. Where the caller is free to choose, the hybrid is the
+//!   one to use. See [`mldsa65_sign`] and [`mldsa65_verify`].
 //! - **Ed25519**: raw 32-byte seed and raw 32-byte public key, 64-byte
 //!   signature — the form public keys are usually distributed in.
 //!   [`ed25519_verify`] is strict and refuses weak (small-order) keys;
@@ -39,7 +49,7 @@
 //! A key of the wrong length or encoding, a signature of the wrong length and
 //! an ECDSA signature that is not DER are [`Error::Format`]; a signature that
 //! does not hold is [`Error::Auth`], and for the hybrid that includes a
-//! signature whose ML-DSA half does not decode.
+//! signature whose ML-DSA half does not decode, as for ML-DSA-65 alone.
 
 use std::fmt;
 
@@ -466,12 +476,19 @@ pub const MLDSA65_ED25519_SIG_LEN: usize = 3373;
 /// take, in bytes; a context may be empty (0.10.0).
 pub const MLDSA65_ED25519_MAX_CONTEXT_BYTES: usize = 255;
 
-/// Length of the ML-DSA-65 seed, the first half of a hybrid private key.
+/// Length of the ML-DSA-65 seed, the first half of a hybrid private key and
+/// the last 32 bytes of an ML-DSA-65 private key.
 const MLDSA65_SEED_LEN: usize = 32;
-/// Length of an ML-DSA-65 public key, the first part of a hybrid public key.
-const MLDSA65_PUBLIC_LEN: usize = 1952;
-/// Length of an ML-DSA-65 signature, the first part of a hybrid signature.
-const MLDSA65_SIG_LEN: usize = 3309;
+/// Length of an ML-DSA-65 public key, as FIPS 204 encodes it and as it stands
+/// in an X.509 certificate; also the first part of a hybrid public key
+/// (0.10.0).
+pub const MLDSA65_PUBLIC_LEN: usize = 1952;
+/// Length of an ML-DSA-65 signature, as FIPS 204 encodes it; also the first
+/// part of a hybrid signature (0.10.0).
+pub const MLDSA65_SIG_LEN: usize = 3309;
+/// Length of an ML-DSA-65 private key: PKCS#8 in DER holding the 32-byte seed,
+/// the seed form of RFC 9881 (0.10.0).
+pub const MLDSA65_PKCS8_LEN: usize = 54;
 
 // The parts make up the whole, and the context's length fits the one byte
 // `M'` gives it.
@@ -810,4 +827,241 @@ pub fn mldsa65_ed25519_verify(
             &ed25519_dalek::Signature::from_bytes(ed25519_signature),
         )
         .map_err(|_| Error::Auth)
+}
+
+// --------------------------------------------------------------------------- //
+// ML-DSA-65 alone, for the key of an X.509 certificate (RFC 9881)
+// --------------------------------------------------------------------------- //
+
+/// The first 22 bytes of an ML-DSA-65 private key in the PKCS#8 seed form of
+/// RFC 9881: PKCS#8 version 1, the algorithm id-ml-dsa-65 with no parameters,
+/// and the private key as a `[0]` of 32 bytes. The seed follows.
+const MLDSA65_PKCS8_PREFIX: [u8; 22] = [
+    0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04,
+    0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+];
+
+// The prefix and the seed make up the whole private key.
+const _: () = assert!(MLDSA65_PKCS8_PREFIX.len() + MLDSA65_SEED_LEN == MLDSA65_PKCS8_LEN);
+
+/// How much of the stack below [`mldsa65_public`] and [`mldsa65_sign`] is
+/// overwritten after their work on the private key (0.10.0). ML-DSA leaves
+/// copies of the seed, of the key it expands from it, and of the values it is
+/// made from, in the stack frames it used. Measured below the caller of the
+/// three functions that use the private key, without the overwrite, signing
+/// used about 190 KiB in an optimised build and 308 KiB in a debug build, and
+/// making a key pair or giving the public key about 148 KiB and 272 KiB. The
+/// size adds some to spare. The work runs in `mldsa65_public_key` and
+/// `mldsa65_signature`, below the caller, so the overwrite reaches it. It is a
+/// measure, not a guarantee.
+#[cfg(not(debug_assertions))]
+const MLDSA65_SCRUB_BYTES: usize = 288 * 1024;
+#[cfg(debug_assertions)]
+const MLDSA65_SCRUB_BYTES: usize = 464 * 1024;
+
+/// Runs `f` inside [`SecretBuf::expose`] with the seed of an ML-DSA-65
+/// private key, as a reference into its protected memory, so krypto makes no
+/// copy of it. A private key that is not [`MLDSA65_PKCS8_LEN`] bytes is
+/// `Error::Format`, before it is read; one whose first 22 bytes are not
+/// [`MLDSA65_PKCS8_PREFIX`], so not the seed form for ML-DSA-65, is
+/// `Error::Format` too.
+fn with_mldsa65_seed<R>(
+    pkcs8: &SecretBuf,
+    f: impl FnOnce(&Seed) -> Result<R, Error>,
+) -> Result<R, Error> {
+    if pkcs8.len() != MLDSA65_PKCS8_LEN {
+        return Err(Error::Format(format!(
+            "an ML-DSA-65 private key must be {MLDSA65_PKCS8_LEN} bytes, got {}",
+            pkcs8.len()
+        )));
+    }
+    pkcs8.expose(|der| {
+        let not_the_seed_form = || {
+            Error::Format(
+                "an ML-DSA-65 private key must be PKCS#8 DER holding its 32-byte seed, the \
+                 seed form of RFC 9881"
+                    .into(),
+            )
+        };
+        let (prefix, seed) = split_parts::<{ MLDSA65_PKCS8_PREFIX.len() }, MLDSA65_SEED_LEN>(der)
+            .ok_or_else(not_the_seed_form)?;
+        if *prefix != MLDSA65_PKCS8_PREFIX {
+            return Err(not_the_seed_form());
+        }
+        f(seed.into())
+    })
+}
+
+/// New ML-DSA-65 key pair (0.10.0): the private key as PKCS#8 DER in the seed
+/// form of RFC 9881 ([`MLDSA65_PKCS8_LEN`] bytes, as a [`SecretBuf`]) and the
+/// public key ([`MLDSA65_PUBLIC_LEN`] bytes).
+///
+/// krypto writes the private key itself, straight into protected memory: the
+/// fixed PKCS#8 prefix, then a 32-byte seed drawn from krypto's random source
+/// into place. A failure of the random source is `Error::RandomSource`. The
+/// public key is computed by [`mldsa65_public`], and the stack is overwritten
+/// after it; that is a measure, not a guarantee.
+pub fn mldsa65_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
+    let private = SecretBuf::fill_with(MLDSA65_PKCS8_LEN, |out| {
+        let (prefix, seed) = out.split_at_mut(MLDSA65_PKCS8_PREFIX.len());
+        prefix.copy_from_slice(&MLDSA65_PKCS8_PREFIX);
+        fill_random(seed)
+    })?;
+    let public = mldsa65_public(&private)?;
+    Ok((private, public))
+}
+
+/// The public key that belongs to an ML-DSA-65 private key (0.10.0): the
+/// [`MLDSA65_PUBLIC_LEN`] bytes FIPS 204 encodes, as they stand in an X.509
+/// certificate.
+///
+/// `pkcs8` is PKCS#8 DER in the seed form of RFC 9881, [`MLDSA65_PKCS8_LEN`]
+/// bytes; a key of another length is `Error::Format`, and so is one that is
+/// not that form for ML-DSA-65, the expanded form and the form with both
+/// included. The key expanded from the seed is wiped when it is dropped, and
+/// the stack below this function is overwritten afterwards, on success and on
+/// failure; that is a measure, not a guarantee.
+pub fn mldsa65_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
+    let res = mldsa65_public_key(pkcs8);
+    // The frames below held the seed, the expanded key and the values it is
+    // made from.
+    crate::secret::scrub_stack::<MLDSA65_SCRUB_BYTES>();
+    let public = res?;
+    if public.len() != MLDSA65_PUBLIC_LEN {
+        return Err(Error::Hardening(format!(
+            "a new ML-DSA-65 public key is {} bytes, not {MLDSA65_PUBLIC_LEN}",
+            public.len()
+        )));
+    }
+    Ok(public)
+}
+
+/// The public key of an ML-DSA-65 private key. Kept out of line, so the
+/// caller's `scrub_stack` reaches the expanded key and the library's work.
+#[inline(never)]
+fn mldsa65_public_key(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
+    with_mldsa65_seed(pkcs8, |seed| {
+        let key = ml_dsa::SigningKey::<MlDsa65>::from_seed(seed);
+        let public: &ml_dsa::VerifyingKey<MlDsa65> = key.as_ref();
+        Ok(public.encode().to_vec())
+    })
+}
+
+/// Sign `message` with an ML-DSA-65 private key (0.10.0): pure ML-DSA with the
+/// empty context, as RFC 9881 gives it for X.509. Returns the
+/// [`MLDSA65_SIG_LEN`] bytes FIPS 204 encodes.
+///
+/// Signing is randomized, with randomness from krypto's own source, so two
+/// signatures over the same message differ.
+///
+/// `message` is at most [`crate::MAX_DATA_BYTES`]; `pkcs8` is
+/// [`MLDSA65_PKCS8_LEN`] bytes, then PKCS#8 DER in the seed form of RFC 9881
+/// for ML-DSA-65. Otherwise `Error::Format`, checked in that order. A failure
+/// of the random source is `Error::RandomSource`, and a signing step that
+/// fails for a reason no input can cause is `Error::Hardening`. The key
+/// expanded from the seed is wiped when it is dropped, and once the key has
+/// been read the stack below this function is overwritten, on success and on
+/// failure; that is a measure, not a guarantee.
+pub fn mldsa65_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
+    check_data_len("message", message.len())?;
+    let res = mldsa65_signature(pkcs8, message);
+    // The frames below held the seed, the expanded key, the signing
+    // randomness and the values made from them.
+    crate::secret::scrub_stack::<MLDSA65_SCRUB_BYTES>();
+    let signature = res?;
+    if signature.len() != MLDSA65_SIG_LEN {
+        return Err(Error::Hardening(format!(
+            "a new ML-DSA-65 signature is {} bytes, not {MLDSA65_SIG_LEN}",
+            signature.len()
+        )));
+    }
+    Ok(signature)
+}
+
+/// The ML-DSA-65 signature of `message` with the empty context. Kept out of
+/// line, so the caller's `scrub_stack` reaches the expanded key and the
+/// library's work.
+#[inline(never)]
+fn mldsa65_signature(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
+    with_mldsa65_seed(pkcs8, |seed| {
+        let key = ExpandedSigningKey::<MlDsa65>::from_seed(seed);
+        let mut random = KryptoRandom { failure: None };
+        let signature = key.sign_randomized(message, &[], &mut random);
+        // A failure of the source comes out as the error the source gave,
+        // whatever ML-DSA made of it.
+        if let Some(failure) = random.failure.take() {
+            return Err(failure);
+        }
+        let signature = signature
+            .map_err(|_| Error::Hardening("an ML-DSA-65 signature could not be made".into()))?;
+        Ok(signature.encode().to_vec())
+    })
+}
+
+/// Verify an ML-DSA-65 signature over `message` against a public key
+/// (0.10.0): pure ML-DSA with the empty context, as RFC 9881 gives it for
+/// X.509. `public` is the [`MLDSA65_PUBLIC_LEN`] bytes FIPS 204 encodes, as
+/// they stand in the certificate.
+///
+/// Checked in this order: `message` at most [`crate::MAX_DATA_BYTES`],
+/// `public` [`MLDSA65_PUBLIC_LEN`] bytes and `signature` [`MLDSA65_SIG_LEN`]
+/// bytes, each `Error::Format` otherwise. Then a signature that does not
+/// decode or does not verify is `Error::Auth`. A weak public key is accepted:
+/// whose key it is belongs to the caller.
+pub fn mldsa65_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+    check_data_len("message", message.len())?;
+    let public: &[u8; MLDSA65_PUBLIC_LEN] = public.try_into().map_err(|_| {
+        Error::Format(format!(
+            "an ML-DSA-65 public key must be {MLDSA65_PUBLIC_LEN} bytes, got {}",
+            public.len()
+        ))
+    })?;
+    let signature: &[u8; MLDSA65_SIG_LEN] = signature.try_into().map_err(|_| {
+        Error::Format(format!(
+            "an ML-DSA-65 signature must be {MLDSA65_SIG_LEN} bytes, got {}",
+            signature.len()
+        ))
+    })?;
+    let public: &EncodedVerifyingKey<MlDsa65> = public.into();
+    let signature: &EncodedSignature<MlDsa65> = signature.into();
+    let key = ml_dsa::VerifyingKey::<MlDsa65>::decode(public);
+    let signature = ml_dsa::Signature::<MlDsa65>::decode(signature).ok_or(Error::Auth)?;
+    if !key.verify_with_context(message, &[], &signature) {
+        return Err(Error::Auth);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// RFC 9881, Appendix C.1.2.1: the private key of the seed 00 01 … 1f in
+    /// the seed form is, byte for byte, the prefix krypto writes followed by
+    /// the seed.
+    #[test]
+    fn mldsa65_pkcs8_prefix_and_seed_are_rfc9881s_private_key() {
+        let rfc9881 = crate::hex::decode(
+            "3034020100300b060960864801650304031204228020\
+             000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        )
+        .unwrap();
+        let seed: Vec<u8> = (0u8..32).collect();
+        assert_eq!([&MLDSA65_PKCS8_PREFIX[..], &seed].concat(), rfc9881);
+    }
+
+    /// ML-DSA's own PKCS#8 encoder gives, for the seed 00 01 … 1f of RFC 9881,
+    /// exactly the prefix krypto writes followed by the seed.
+    #[test]
+    fn mldsa65_pkcs8_prefix_and_seed_are_the_librarys_encoding() {
+        use ml_dsa::pkcs8::EncodePrivateKey;
+        let seed: [u8; 32] = core::array::from_fn(|i| i as u8);
+        let library = ml_dsa::SigningKey::<MlDsa65>::from_seed(&Seed::from(seed))
+            .to_pkcs8_der()
+            .unwrap();
+        assert_eq!(
+            library.as_bytes(),
+            [&MLDSA65_PKCS8_PREFIX[..], &seed].concat()
+        );
+    }
 }
