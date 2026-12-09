@@ -4,7 +4,19 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0-rc4]
+## [0.10.0-rc4] — 2026-12-09
+
+*A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of
+an X.509 certificate (`sign::mldsa65_keypair`, `mldsa65_public`, `mldsa65_sign`, `mldsa65_verify`;
+also in Python and in `krypto-cli`), and it carries the fixes that followed two reviews: the stack is
+overwritten after more of the operations that use a private key, and after the Argon2 work of the
+password functions; `MasterKey::from_secret_file` reads into a buffer of fixed size; `SecretStore`
+refuses a path that cannot be a store file before anything is made; krypto-py checks the limit
+before it copies a secret, and lets other threads run during a store's file operations. ⚠ Three
+answers change: a stored password hash without its salt or its hash is `Format`; an HPKE envelope
+over the limit for its KEM is `Auth`; and locked memory that cannot be had and a random source that
+does not answer are `Error::LockedMemory` and `Error::RandomSource`, where they were `Hardening`.
+The lock file has `ecdsa` 0.17.1, since 0.17.0 was yanked.*
 
 ### Fixed — `prctl` is called as its C declaration has it *(2026-12-06)*
 
