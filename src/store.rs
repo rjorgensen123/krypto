@@ -145,6 +145,10 @@ impl<'a> SecretStore<'a> {
     /// file, such as a FIFO, is not used as the lock: `open` fails with
     /// [`Error::Io`] either way, and a FIFO there does not make it wait.
     ///
+    /// (0.10.0) A `path` with no file name, such as `/`, `.`, an empty path or
+    /// one that ends in `..`, is [`Error::Format`], and nothing is made, the
+    /// lock file included.
+    ///
     /// (0.8.2) If what is at `path` can be opened but is not a regular file,
     /// such as a FIFO, a device or a directory, `open` fails with
     /// [`Error::Format`]; what cannot be opened, for example for lack of
@@ -312,6 +316,9 @@ impl<'a> SecretStore<'a> {
         min_counter: Option<u64>,
     ) -> Result<Self, Error> {
         let path = path.as_ref().to_path_buf();
+        // A path with no file name is refused before anything is made, the
+        // lock file included (0.10.0).
+        dir_and_name(&path)?;
         // An open anchored above counter 0 creates nothing for a missing
         // file, not even the lock file, so it looks for the file before the
         // lock is taken, and again once the lock is held, since the file can
@@ -1004,15 +1011,39 @@ fn read_capped(f: &std::fs::File, cap: usize) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
-/// The directory and file name of a store path.
-fn dir_and_name(path: &Path) -> (PathBuf, &str) {
+/// The directory and file name of a store path. A path with no file name,
+/// such as `/`, `.`, an empty path or one that ends in `..`, names no store
+/// file and is [`Error::Format`] (0.10.0). A file name that is not valid
+/// UTF-8 is given as `store`.
+fn dir_and_name(path: &Path) -> Result<(PathBuf, &str), Error> {
+    let Some(name) = path.file_name() else {
+        return Err(Error::Format("the store path has no file name".into()));
+    };
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("store");
-    (dir, fname)
+    let fname = name.to_str().unwrap_or("store");
+    Ok((dir, fname))
+}
+
+/// The most bytes of the store's file name that a tmp file's name carries
+/// (0.10.0). The rest of the tmp name is 23 bytes and the pid, at most ten
+/// digits, so the tmp name is at most 233 bytes: where file names may be 255
+/// bytes long, it fits for every store whose lock file's name does.
+const TMP_NAME_FILE_NAME_BYTES: usize = 200;
+
+/// The part of the store's file name that goes into a tmp file's name: at
+/// most [`TMP_NAME_FILE_NAME_BYTES`] bytes from its start, cut at a character
+/// boundary (0.10.0).
+fn tmp_name_part(fname: &str) -> &str {
+    let mut end = fname.len().min(TMP_NAME_FILE_NAME_BYTES);
+    // Ends at 0 at the latest, which is always a boundary.
+    while !fname.is_char_boundary(end) {
+        end -= 1;
+    }
+    &fname[..end]
 }
 
 /// Take the lock that keeps a store file to one handle at a time (0.7.2).
@@ -1031,7 +1062,7 @@ fn dir_and_name(path: &Path) -> (PathBuf, &str) {
 /// [`HELD_LOCKS`], so `close_inherited_fds` cannot run between those steps.
 fn take_lock(path: &Path) -> Result<Option<HeldLock>, Error> {
     use std::fs::TryLockError;
-    let (dir, fname) = dir_and_name(path);
+    let (dir, fname) = dir_and_name(path)?;
     let lock_path = dir.join(format!(".{fname}.lock"));
     let mut held = held_locks();
     for _ in 0..3 {
@@ -1216,7 +1247,9 @@ fn is_same_file(_f: &std::fs::File, _path: &Path) -> Result<bool, Error> {
 #[cfg(unix)]
 fn make_private(file: &std::fs::File) -> Result<(), Error> {
     use std::os::unix::fs::PermissionsExt;
-    let mode = file.metadata()?.permissions().mode() & 0o777;
+    // The setuid, setgid and sticky bits count too (0.10.0), so they are
+    // cleared as well.
+    let mode = file.metadata()?.permissions().mode() & 0o7777;
     if mode == 0o600 {
         return Ok(());
     }
@@ -1249,14 +1282,20 @@ fn make_private(_file: &std::fs::File) -> Result<(), Error> {
 /// failed sync of the directory after the rename is
 /// [`WriteError::ReplacedUnsynced`]: the new file is in place by then.
 fn atomic_write(path: &Path, data: &[u8]) -> Result<(), WriteError> {
-    let (dir, fname) = dir_and_name(path);
+    let (dir, fname) = dir_and_name(path).map_err(WriteError::NotReplaced)?;
     // An unpredictable name, and the file must be new (0.7.2): a symlink or a
     // file planted where the tmp file goes is refused, never followed or
     // reused, so the tmp file is always this write's own and always 0600.
     let mut nonce = [0u8; 8];
     crate::util::fill_random(&mut nonce).map_err(WriteError::NotReplaced)?;
     let nonce_hex = crate::hex::encode(&nonce).map_err(WriteError::NotReplaced)?;
-    let tmp = dir.join(format!(".tmp-{}-{nonce_hex}-{fname}", std::process::id()));
+    // A long file name goes in cut short (0.10.0), see
+    // `TMP_NAME_FILE_NAME_BYTES`.
+    let tmp = dir.join(format!(
+        ".tmp-{}-{nonce_hex}-{}",
+        std::process::id(),
+        tmp_name_part(fname)
+    ));
 
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);

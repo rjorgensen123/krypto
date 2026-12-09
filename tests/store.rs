@@ -492,6 +492,28 @@ fn an_existing_store_file_gets_0600_on_open() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// (0.10.0) The setuid bit counts as another mode: a store file of mode 04600
+/// gets 0600 on open. Skipped where the bit cannot be set.
+#[cfg(unix)]
+#[test]
+fn an_existing_store_file_with_the_setuid_bit_gets_0600_on_open() {
+    use std::os::unix::fs::MetadataExt;
+    let full_mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().mode() & 0o7777;
+    let mk = master("setuid");
+    let path = store_path("setuid");
+    SecretStore::open(&path, &mk).unwrap();
+    set_mode(&path, 0o4600);
+    if full_mode(&path) != 0o4600 {
+        eprintln!("skipped: the setuid bit cannot be set here");
+        let _ = std::fs::remove_file(&path);
+        return;
+    }
+
+    SecretStore::open(&path, &mk).unwrap();
+    assert_eq!(full_mode(&path), 0o600);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// 0.7.2: a store never grows past what `open` accepts. Ordinary puts could
 /// write a file larger than `MAX_STORE_BYTES`, which then no longer opened and
 /// locked every secret in it out. The put that would cross the line now fails
@@ -598,6 +620,52 @@ fn the_lock_file_is_private_and_never_goes_stale() {
     let lock = dir.join(".store.lock");
     assert_eq!(mode_of(&lock), 0o600);
     SecretStore::open(&path, &mk).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// (0.10.0) A path with no file name, here one that ends in `..`, names no
+/// store file: `open` is `Format`, and no lock file is made, neither in the
+/// directory before the `..` nor in the one it names.
+#[test]
+fn a_path_with_no_file_name_gives_format_and_makes_nothing() {
+    let mk = master("nofilename");
+    let dir = store_dir("nofilename");
+    let sub = dir.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    match SecretStore::open(sub.join(".."), &mk) {
+        Err(Error::Format(m)) => assert!(m.contains("no file name"), "{m}"),
+        other => panic!("expected Format, got {:?}", other.map(|_| ())),
+    }
+    let names = |d: &std::path::Path| -> Vec<_> {
+        std::fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect()
+    };
+    assert!(names(&sub).is_empty(), "made in sub: {:?}", names(&sub));
+    assert_eq!(names(&dir), ["sub"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// (0.10.0) A store whose file name is 240 bytes long, too long to go whole
+/// into a tmp file's name, can be created, written and read again. The name
+/// has a two-byte character across byte 200, where the tmp name cuts it.
+#[test]
+fn a_store_with_a_file_name_of_240_bytes_can_be_written() {
+    let mk = master("longname");
+    let dir = store_dir("longname");
+    let fname = format!("{}{}", "a".repeat(199), "é".repeat(20)) + "z";
+    assert_eq!(fname.len(), 240);
+    assert!(!fname.is_char_boundary(200));
+    let path = dir.join(&fname);
+    let mut s = SecretStore::open(&path, &mk).unwrap();
+    s.put("a", &SecretBuf::from_vec(b"long".to_vec()).unwrap())
+        .unwrap();
+    drop(s);
+
+    let s = SecretStore::open(&path, &mk).unwrap();
+    s.get("a").unwrap().expose(|b| assert_eq!(b, b"long"));
+    drop(s);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

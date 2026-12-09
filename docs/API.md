@@ -467,6 +467,11 @@ file cannot be removed, leaves that tmp file (`.tmp-…` beside the store): a co
 *(0.9.0)* In a v2 store it carries the next counter, and the next write uses that counter again,
 so two different states of a v2 store can carry one counter, and whoever can write in the
 directory can put the leftover file in place past an anchor at that counter.
+The tmp file is named `.tmp-<pid>-<16 random hex digits>-<name>`, where `<name>` is the store's
+file name, or `store` for one that is not valid UTF-8, as in the lock file's name. *(0.10.0)* A
+name longer than 200 bytes goes in as at most its first 200 bytes, cut at a character boundary,
+so where file names may be 255 bytes long, the tmp file's name fits for every store whose lock
+file's name does.
 *(0.7.2)* An existing file with any other mode gets 0600 when opened. If the process may
 not change it — it does not own the file, or *(0.8.2)* the file system is read-only — the file is
 left as it is and `open` goes on. *(0.8.2)* The mode is changed only once `open` has read the file
@@ -520,7 +525,8 @@ entries sorted by name.
 HKDF-SHA256(master, salt, info = `krypto/store/v2|container-mac`); both context strings are
 frozen. MACs are compared in constant time. The v2 header is 109 bytes.
 
-*(0.9.0)* **What `open` verifies.** If there is no file at the path, a new store is created and
+*(0.9.0)* **What `open` verifies.** *(0.10.0)* First, a path with no file name is `Format`, before
+anything is made (below). If there is no file at the path, a new store is created and
 the checks below do not apply, except that an open anchored above counter 0 fails with `Io`
 (below). The lock is taken before the file is looked at (below; a failure there is `Io`); an open
 anchored above counter 0 first looks only whether there is a file (below).
@@ -653,9 +659,11 @@ file through the same path, in this or another process, fails at once with `Erro
 (`WouldBlock`). You can rely on that guard, or keep to one handle in your own code as well — your
 choice. The lock is the kernel's (`flock`) on an empty `.<name>.lock` beside the path given to
 `open`: it goes with the handle or the process, also after a crash, so it never goes stale. The
-same file opened through another name, such as a link, takes another lock. If the path has no
-file name, or its file name is not valid UTF-8, the lock file is `.store.lock`, so two such stores
-in one directory, or one beside a store named `store`, share one lock. If the lock file is replaced
+same file opened through another name, such as a link, takes another lock. *(0.10.0)* A path with
+no file name, such as `/`, `.`, an empty path or one that ends in `..`, is refused with `Format`
+before anything is made, the lock file included. If the file name is not valid UTF-8, the lock
+file is `.store.lock`, so two such stores in one directory, or one beside a store named `store`,
+share one lock. If the lock file is replaced
 or removed each time right after `open` has locked it, `open` gives up after three tries with
 `Error::Io`. *(0.8.2)* A symbolic link at the lock file's
 name is not followed, and something there that is not a regular file, such as a FIFO, is not used
@@ -1259,7 +1267,7 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
 | `Hardening` | a protection step or the environment failed: locked or protected memory, randomness, process hardening, Argon2 failing in `password::hash`, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.9.0)* Also `close_inherited_fds` when it finds the random source closed, and every request for random bytes after that: call it before anything asks for random bytes |
-| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over `MAX_HPKE_ENVELOPE_BYTES`; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
+| `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over `MAX_HPKE_ENVELOPE_BYTES`; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: *(0.10.0)* a store path with no file name, not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
 | `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed. *(0.10.0)* Any change to an HPKE envelope past its `FAFH` magic — cut short of its header, its `enc` or its tag, a version or an algorithm id krypto does not know, or longer than the KEM its header names allows, included — that leaves it within `MAX_HPKE_ENVELOPE_BYTES`, except at `hpke_open_with` an id changed to another algorithm krypto knows; and the wrong private key |
 | `KeyNotFound` | the name does not exist in the store |
 | `WrongKey` | the key does not fit *(0.5.0)*. *(0.9.0)* At the open of a v2 store file: the master key does not fit the file; a changed salt or `key_check` gives the same answer, so a caller that knows its key is the right one treats it as a changed file. No blob function returns it: a blob opened with a key of another generation is `Auth`. It is also the answer for a caller's own code that routes blobs between key generations |

@@ -122,6 +122,13 @@ answers `Auth` from `hpke_open`, `hpke_open_with` and `hpke_upgrade`, and `krypt
 shows it as changed. ⚠ A caller that tells `Auth` from `Format` gets the new answer for such an
 envelope. Over `MAX_HPKE_ENVELOPE_BYTES` is `Format` as before.
 
+### Fixed — `SecretStore`: a path without a file name is refused before anything is made *(2026-12-09)*
+
+`open` with `"."`, `"/"` or `""` created `.store.lock` in the current directory before it
+failed; it now answers `Format` and makes nothing. A store whose file name is 226 to 249 bytes
+long could not be created or written; the temporary file's name now carries at most 200 bytes
+of the file name. A store file with the setuid, setgid or sticky bit gets mode 0600 on `open`.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
