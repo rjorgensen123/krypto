@@ -140,6 +140,13 @@ of the file name. A store file with the setuid, setgid or sticky bit gets mode 0
 wiped, and passed that buffer by only because of how the standard library is written. On unix
 it now reads from a duplicate of stdin's file descriptor, into buffers the tool wipes.
 
+### Fixed — `SecretStore`: a path that cannot be a store file is refused before the lock file is made *(2026-12-09)*
+
+`open` on a directory, a FIFO, a device or a socket, or on a path ending in a separator, created
+the lock file before it failed. The path is now looked at first: what is there and is not a
+regular file, and a path that does not end in its file name, is `Format` and nothing is made. A
+socket at the store path and a path ending in a separator answered `Io` before.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:

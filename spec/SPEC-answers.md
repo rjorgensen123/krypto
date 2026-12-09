@@ -97,11 +97,11 @@ what would be `Auth` into another answer:
 |---|---|
 | a blob made larger than its size limit, with a changed magic, or cut to less than its magic | `Format` |
 | an HPKE envelope made larger than its size limit in section 5, with a changed magic, or cut to less than its magic; and, under an open that names its algorithms, with an id changed to another algorithm krypto offers | `Format` |
-| a store file with a changed magic, cut to less than its magic and version, of an unknown version or another version than the open names, over its size limit, or replaced by a directory, a named pipe or a device | `Format` |
+| a store file with a changed magic, cut to less than its magic and version, of an unknown version or another version than the open names, over its size limit, or replaced by something other than a regular file (a directory, a named pipe, a device or a socket), which is refused before the lock file is made | `Format` |
 | a broken version 1 store file, an entry that is no longer a blob included | `Format` |
 | a password hash changed until it no longer reads, or cut so that its salt or its hash is gone | `Format` |
 | a changed salt or key check of a version 2 store file | `WrongKey` |
-| a store file that can no longer be opened: removed under an anchored open, made unreadable, or replaced by a socket; something other than a regular file at the lock file's name | `Io` |
+| a store file that can no longer be opened: removed under an anchored open, made unreadable, or replaced by a socket after the open has looked at the path and before it opens the file; something other than a regular file at the lock file's name | `Io` |
 
 A caller that stores krypto's data where others can write treats an unexpected `Format`,
 `WrongKey` or `Io` on data it wrote itself as a warning too.
@@ -170,4 +170,4 @@ Outside krypto: none.
 | 0.2 | 2026-12-05 | The limits for HPKE (the envelope, `info` and `aad`, the X-Wing keys) and for the hybrid signature (its sizes and its context); the answers a changed HPKE envelope gives |
 | 0.3 | 2026-12-06 | A secret made in place among the inputs whose limit the caller can state |
 | 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
-| 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format` |
+| 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made |

@@ -647,6 +647,68 @@ fn a_path_with_no_file_name_gives_format_and_makes_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The names in `dir`, sorted.
+fn names_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// `path` with a `/` after it.
+fn with_trailing_slash(path: &std::path::Path) -> std::path::PathBuf {
+    let mut text = path.as_os_str().to_os_string();
+    text.push("/");
+    text.into()
+}
+
+/// (0.10.0) A directory at the store path is `Format`, and no lock file is
+/// made beside it.
+#[test]
+fn a_directory_at_the_store_path_gives_format_and_no_lock_file() {
+    let mk = master("dirpath");
+    let dir = store_dir("dirpath");
+    std::fs::create_dir(dir.join("d")).unwrap();
+    match SecretStore::open(dir.join("d"), &mk) {
+        Err(Error::Format(m)) => assert!(m.contains("not a regular file"), "{m}"),
+        other => panic!("expected Format, got {:?}", other.map(|_| ())),
+    }
+    assert_eq!(names_in(&dir), ["d"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// (0.10.0) A path that ends in `/` names a directory, also where nothing is
+/// there: `open` is `Format`, and nothing is made.
+#[test]
+fn a_path_ending_in_a_slash_with_nothing_there_gives_format_and_makes_nothing() {
+    let mk = master("trailnew");
+    let dir = store_dir("trailnew");
+    match SecretStore::open(with_trailing_slash(&dir.join("new")), &mk) {
+        Err(Error::Format(m)) => assert!(m.contains("does not end in a file name"), "{m}"),
+        other => panic!("expected Format, got {:?}", other.map(|_| ())),
+    }
+    assert!(names_in(&dir).is_empty(), "made: {:?}", names_in(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// (0.10.0) An existing store file named with a `/` after it is `Format`, and
+/// the store still opens by its plain path.
+#[test]
+fn a_store_file_named_with_a_trailing_slash_gives_format() {
+    let mk = master("trailfile");
+    let dir = store_dir("trailfile");
+    let path = dir.join("st");
+    drop(SecretStore::open(&path, &mk).unwrap());
+    match SecretStore::open(with_trailing_slash(&path), &mk) {
+        Err(Error::Format(m)) => assert!(m.contains("does not end in a file name"), "{m}"),
+        other => panic!("expected Format, got {:?}", other.map(|_| ())),
+    }
+    SecretStore::open(&path, &mk).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// (0.10.0) A store whose file name is 240 bytes long, too long to go whole
 /// into a tmp file's name, can be created, written and read again. The name
 /// has a two-byte character across byte 200, where the tmp name cuts it.
@@ -862,6 +924,7 @@ fn a_symlink_at_the_store_path_to_a_file_that_is_not_a_store_keeps_its_mode() {
 /// (0.8.2) A FIFO at the store path gives `Format` at once; before, `open`
 /// waited for a writer that never came. The `open` runs in a thread with a
 /// time limit, so a regression fails the test instead of hanging the suite.
+/// (0.10.0) No lock file is made beside the FIFO.
 #[cfg(unix)]
 #[test]
 fn a_fifo_at_the_store_path_is_an_error_not_a_hang() {
@@ -870,6 +933,7 @@ fn a_fifo_at_the_store_path_is_an_error_not_a_hang() {
     make_fifo(&path, 0o600);
     let outcome = open_within_time_limit("fifo", &path, &path);
     assert!(matches!(outcome, Err(Error::Format(_))), "{outcome:?}");
+    assert_eq!(names_in(&dir), ["store"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

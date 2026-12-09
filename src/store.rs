@@ -147,17 +147,21 @@ impl<'a> SecretStore<'a> {
     ///
     /// (0.10.0) A `path` with no file name, such as `/`, `.`, an empty path or
     /// one that ends in `..`, is [`Error::Format`], and nothing is made, the
-    /// lock file included.
+    /// lock file included. So is a `path` that does not end in its file name,
+    /// such as `sub/` or `dir/.`, which names a directory.
     ///
-    /// (0.8.2) If what is at `path` can be opened but is not a regular file,
-    /// such as a FIFO, a device or a directory, `open` fails with
-    /// [`Error::Format`]; what cannot be opened, for example for lack of
-    /// permission or because it is a socket, gives the [`Error::Io`] from
-    /// opening it. A FIFO at `path` does not make `open` wait. A symbolic link
-    /// at `path` is followed, so a link to a regular file is read through; the
-    /// first write replaces the link with a regular file, and the file the link
-    /// pointed to keeps its old contents. An existing file gets mode 0600 only
-    /// after it has been read as a store.
+    /// (0.8.2) If what is at `path` is not a regular file, such as a FIFO, a
+    /// device or a directory, `open` fails with [`Error::Format`]. (0.10.0)
+    /// This is looked at before the lock is taken, so no lock file is made,
+    /// and whether it can be opened plays no part: a socket is
+    /// [`Error::Format`] too. If what is there changes after that look, the
+    /// checks under the lock decide, and the open can leave a lock file.
+    /// Otherwise, what cannot be opened, for example for lack of permission,
+    /// gives the [`Error::Io`] from opening it. A FIFO at `path` does not make
+    /// `open` wait. A symbolic link at `path` is followed, so a link to a
+    /// regular file is read through; the first write replaces the link with a
+    /// regular file, and the file the link pointed to keeps its old contents.
+    /// An existing file gets mode 0600 only after it has been read as a store.
     ///
     /// (0.8.2) When `open` creates a new store and only the sync of the
     /// directory after the rename fails, it returns [`Error::Io`] although the
@@ -319,6 +323,10 @@ impl<'a> SecretStore<'a> {
         // A path with no file name is refused before anything is made, the
         // lock file included (0.10.0).
         dir_and_name(&path)?;
+        // So is a path that cannot name a store file (0.10.0). What is at the
+        // path can change before the lock is taken; the checks under the lock
+        // still decide.
+        refuse_path_that_cannot_be_a_store_file(&path)?;
         // An open anchored above counter 0 creates nothing for a missing
         // file, not even the lock file, so it looks for the file before the
         // lock is taken, and again once the lock is held, since the file can
@@ -977,6 +985,32 @@ fn open_store_file(path: &Path) -> Result<Option<std::fs::File>, Error> {
         return Err(Error::Format("the store path is not a regular file".into()));
     }
     Ok(Some(f))
+}
+
+/// Refuse, before the lock is taken, a store path that cannot name a store
+/// file (0.10.0), so that no lock file is made beside it: one whose text does
+/// not end in its file name, such as `sub/` or `dir/.`, names a directory
+/// whether or not anything is there; and something at the path that is not a
+/// regular file, looked at following a symbolic link as `open_store_file`
+/// does. Nothing at the path, or a look that fails, is left to the steps that
+/// follow.
+fn refuse_path_that_cannot_be_a_store_file(path: &Path) -> Result<(), Error> {
+    let ends_in_file_name = path.file_name().is_some_and(|name| {
+        path.as_os_str()
+            .as_encoded_bytes()
+            .ends_with(name.as_encoded_bytes())
+    });
+    if !ends_in_file_name {
+        return Err(Error::Format(
+            "the store path does not end in a file name".into(),
+        ));
+    }
+    if let Ok(meta) = std::fs::metadata(path) {
+        if !meta.file_type().is_file() {
+            return Err(Error::Format("the store path is not a regular file".into()));
+        }
+    }
+    Ok(())
 }
 
 /// Whether nothing is at the store path, following a symbolic link as

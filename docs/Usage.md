@@ -295,9 +295,10 @@ Writes are atomic — either the old file is there, or the new one, never half o
 mode 0600, and an existing one with any other mode is set to 0600 when you open it, unless the
 process may not change it — it does not own the file, or *(0.8.2)* the file system is read-only;
 then it is left as it is. *(0.8.2)* That happens only once `open` has read the file as a store, so a
-file that is not a store keeps its mode. If what is at the store path can be opened but is not a
-regular file — a FIFO, a device, a directory — `open` fails with `Format`; what cannot be opened,
-for example for lack of permission or because it is a socket, gives the `Io` error from opening it.
+file that is not a store keeps its mode. If what is at the store path is not a regular file — a
+FIFO, a device, a directory, a socket — `open` fails with `Format`, *(0.10.0)* before the lock file
+is made and whether or not it could be opened; a store file that cannot be opened, for example for
+lack of permission, gives the `Io` error from opening it.
 A FIFO at the store path does not make `open` wait. A symbolic link at the store path is followed,
 so a link to a store file is read through; the first write replaces the link with a regular file,
 and the file the link pointed to keeps its old contents.

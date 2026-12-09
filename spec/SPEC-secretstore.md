@@ -99,11 +99,15 @@ verify the master key; a wrong key surfaces as `Auth` from `get`.
 Checks run in this order:
 
 1. A path with no file name, such as `/`, `.`, an empty path or one that ends in `..`,
-   is `Format` before anything is made. If there is no file at the path, a store is
-   created and the checks below do not apply; the one exception is an anchored open with
-   an anchor above 0, which fails with `Io` (section 7). Otherwise the path opens, or the
-   answer is `Io`, and is a regular file, or the answer is `Format` (FIFOs and other
-   special files do not block).
+   is `Format` before anything is made, and so is a path that does not end in its file
+   name, such as `sub/` or `dir/.`, which names a directory. Then, also before the lock is
+   taken (section 5), what is at the path is looked at, a symbolic link followed: something
+   that is not a regular file is `Format`, and nothing is made. If there is no file at the
+   path, a store is created and the checks below do not apply; the one exception is an
+   anchored open with an anchor above 0, which fails with `Io` (section 7). Otherwise, under
+   the lock, the path opens, or the answer is `Io`, and is a regular file, or the answer is
+   `Format` (FIFOs and other special files do not block); what is at the path can change
+   after the first look, so this check still decides.
 2. The file size is within `MAX_STORE_BYTES`, otherwise `Format`.
 3. Magic: not `FST1` → `Format`.
 4. Version: 1 → the version 1 rules; 2 → the version 2 rules; anything else → `Format`
@@ -236,4 +240,4 @@ Outside krypto:
 |---|---|---|
 | 1.0 | 2026-11-16 | First version: file format versions 1 and 2 |
 | 2.0 | 2026-11-17 | The order of the checks at open and the answer each gives, with the key check and the MAC before the structure and a separate answer for a master key that does not fit; an open that names a version; a missing file as a file error; a counter that never wraps; what `key_id` is and that it can be read; what a caller can rely on; References |
-| 2.1 | 2026-12-09 | A path with no file name is `Format` before anything is made |
+| 2.1 | 2026-12-09 | A path with no file name, a path that does not end in its file name, and a path at which something other than a regular file is found are `Format` before anything is made |
