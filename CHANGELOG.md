@@ -167,6 +167,10 @@ stays the signature for new use.
 The tests of a closed random source and of locked memory that cannot be had now cover
 `mldsa65_keypair` and `mldsa65_sign`.
 
+### Fixed — `ecdsa` 0.17.1 in the lock file *(2026-12-09)*
+
+`ecdsa` 0.17.0, which `p256` pulls in, was yanked from crates.io; the lock file now has 0.17.1.
+
 ## [0.10.0-rc3] — 2026-12-06
 
 *A third release candidate for 0.10.0. Against 0.10.0-rc2 there are two additions:
