@@ -36,6 +36,18 @@ const HMAC_SCRUB_BYTES: usize = 2 * 1024;
 #[cfg(debug_assertions)]
 const HMAC_SCRUB_BYTES: usize = 16 * 1024;
 
+/// How much of the stack below [`MasterKey::key_id`] is overwritten after the
+/// key id. `derive` and `hmac_sha256` overwrite the stack below their own
+/// frames. `derive` writes its key into locked memory, but the frame of
+/// `hmac_sha256` holds the MAC too; it lies in `key_id_of`, below `key_id`,
+/// so the overwrite reaches it. Measured with the work still in
+/// `key_id`'s own frame, it used about 2.5 KiB in an optimised build and
+/// 17.7 KiB in a debug build. The size adds some to spare.
+#[cfg(not(debug_assertions))]
+const KEY_ID_SCRUB_BYTES: usize = 4 * 1024;
+#[cfg(debug_assertions)]
+const KEY_ID_SCRUB_BYTES: usize = 24 * 1024;
+
 /// Upper bound on a master key, from a file or from bytes. A key is 32–64
 /// bytes in practice; 4 KiB is generous slack and prevents OOM on
 /// `/dev/zero`/a bloated file (bounded input).
@@ -165,12 +177,23 @@ impl MasterKey {
     /// the first 16 bytes. One-way, and kept apart from every working key by
     /// its own context. The value is frozen: blobs carry it.
     pub fn key_id(&self) -> Result<[u8; 16], Error> {
-        let dk = self.derive(KEY_ID_CONTEXT, b"")?;
-        let mac = hmac_sha256(&dk, b"key-id")?;
-        let mut id = [0u8; 16];
-        id.copy_from_slice(&mac[..16]);
-        Ok(id)
+        let res = key_id_of(self);
+        crate::secret::scrub_stack::<KEY_ID_SCRUB_BYTES>();
+        res
     }
+}
+
+/// The work of [`MasterKey::key_id`]. Kept out of line, so this frame and the
+/// frames of `derive` and `hmac_sha256` lie below the caller's, where the
+/// caller's `scrub_stack` reaches them. The array that holds the MAC is wiped
+/// when it is dropped, so only the 16 bytes of the id leave it.
+#[inline(never)]
+fn key_id_of(master: &MasterKey) -> Result<[u8; 16], Error> {
+    let dk = master.derive(KEY_ID_CONTEXT, b"")?;
+    let mac = Zeroizing::new(hmac_sha256(&dk, b"key-id")?);
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&mac[..16]);
+    Ok(id)
 }
 
 /// HKDF-SHA256 from `ikm` into a new key in locked memory. Kept out of line

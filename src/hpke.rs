@@ -1161,7 +1161,7 @@ fn key_schedule(
     shared_secret: &SecretBuf,
     suite: Suite,
     info: &[u8],
-) -> Result<(SecretBuf, Vec<u8>), Error> {
+) -> Result<(SecretBuf, Zeroizing<Vec<u8>>), Error> {
     match suite.kdf {
         Kdf::HkdfSha256 => key_schedule_for_suite_id(
             shared_secret,
@@ -1186,7 +1186,7 @@ fn key_schedule_for_suite_id(
     info: &[u8],
     key_len: usize,
     nonce_len: usize,
-) -> Result<(SecretBuf, Vec<u8>), Error> {
+) -> Result<(SecretBuf, Zeroizing<Vec<u8>>), Error> {
     let psk_id_hash = labeled_extract(suite_id, b"", b"psk_id_hash", b"");
     let info_hash = labeled_extract(suite_id, b"", b"info_hash", info);
     let mut ks_context = Vec::with_capacity(1 + 32 + 32);
@@ -1198,7 +1198,9 @@ fn key_schedule_for_suite_id(
     let key = SecretBuf::fill_with(key_len, |out| {
         labeled_expand(suite_id, &secret, b"key", &ks_context, out)
     })?;
-    let mut base_nonce = vec![0u8; nonce_len];
+    // The base nonce is derived from the shared secret, so it is wiped when
+    // dropped, as `secret` is.
+    let mut base_nonce = Zeroizing::new(vec![0u8; nonce_len]);
     labeled_expand(
         suite_id,
         &secret,

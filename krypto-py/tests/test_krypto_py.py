@@ -474,6 +474,23 @@ def test_secretstore_version_counter_upgrade_and_rollback(tmp_path):
     assert reopened.version() == 2 and plain(reopened.get("x")) == b"y"
 
 
+def test_rollback_attribute_that_cannot_be_set_gives_that_error(tmp_path):
+    """When `file_counter` cannot be set on the `RollbackError`, here because
+    the class has a property without a setter by that name, the caller gets
+    the error from setting it, not a `RollbackError` without its attributes."""
+    path = str(tmp_path / "s.store")
+    s = k.SecretStore.open(path, master())
+    s.put("a", k.SecretBuf.from_vec(b"1"))
+    del s  # the lock goes with the handle
+    assert "file_counter" not in vars(k.RollbackError)
+    k.RollbackError.file_counter = property(lambda self: 0)
+    try:
+        with pytest.raises(AttributeError, match="no setter"):
+            k.SecretStore.open_with_min_counter(path, master(), 2)
+    finally:
+        del k.RollbackError.file_counter
+
+
 def test_secretstore_key_id_and_wrong_key(tmp_path):
     """The store's key_id, from the open store and from the file without the
     master key, and WrongKeyError from open when the master key does not fit

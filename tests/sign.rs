@@ -1412,6 +1412,29 @@ fn mldsa65_roundtrip() {
     ));
 }
 
+/// Signing is randomized: two signatures over the same message differ.
+#[test]
+fn mldsa65_signing_is_randomized() {
+    let (private, _public) = mldsa65_keypair().unwrap();
+    let a = mldsa65_sign(&private, b"a message").unwrap();
+    let b = mldsa65_sign(&private, b"a message").unwrap();
+    assert_ne!(a, b);
+}
+
+/// A signature that holds under its own public key is `Auth` under another
+/// key pair's public key.
+#[test]
+fn mldsa65_another_key_pairs_public_key_is_auth() {
+    let (private, public) = mldsa65_keypair().unwrap();
+    let sig = mldsa65_sign(&private, b"a message").unwrap();
+    mldsa65_verify(&public, b"a message", &sig).unwrap();
+    let (_private2, public2) = mldsa65_keypair().unwrap();
+    assert!(matches!(
+        mldsa65_verify(&public2, b"a message", &sig),
+        Err(Error::Auth)
+    ));
+}
+
 /// Each wrong length is `Format`, and so are two 54-byte private keys that
 /// are not the seed form: one with another algorithm (ML-DSA-44's OID), and
 /// one whose 32 bytes carry the tag of the expanded form (`04` in place of

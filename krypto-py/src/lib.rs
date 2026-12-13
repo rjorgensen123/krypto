@@ -110,13 +110,18 @@ fn err(e: krypto::Error) -> PyErr {
         } => {
             let e = RollbackError::new_err(msg);
             // The two counters ride along as attributes, so the caller can
-            // anchor on them (0.9.0).
-            Python::attach(|py| {
+            // anchor on them (0.9.0). If one cannot be set, the caller gets
+            // that error, not a `RollbackError` without its attributes.
+            let set = Python::attach(|py| -> PyResult<()> {
                 let value = e.value(py);
-                let _ = value.setattr("file_counter", file_counter);
-                let _ = value.setattr("min_counter", min_counter);
+                value.setattr("file_counter", file_counter)?;
+                value.setattr("min_counter", min_counter)?;
+                Ok(())
             });
-            e
+            match set {
+                Ok(()) => e,
+                Err(set_error) => set_error,
+            }
         }
         krypto::Error::LockedMemory(_) => LockedMemoryError::new_err(msg),
         krypto::Error::RandomSource(_) => RandomSourceError::new_err(msg),

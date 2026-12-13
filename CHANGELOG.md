@@ -23,6 +23,13 @@ Python 3.11 before.
 it looked for byte patterns where it now reads the PKCS#8 structure. A store file larger than
 `MAX_STORE_BYTES` is reported as too large, with exit 1, as a blob that is too large already was.
 
+### Fixed — nothing is left behind of the HMAC behind a key id, or of an HPKE base nonce *(2026-12-13)*
+
+`MasterKey::key_id` wipes the HMAC it takes the id from and overwrites the stack afterwards, as
+the API document says; the whole HMAC lay on the stack before. The base nonce of an HPKE key
+schedule is wiped when dropped. In krypto-py, a `RollbackError` whose attributes cannot be set
+is answered with that error, not with a `RollbackError` that lacks them.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of
