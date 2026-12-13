@@ -1468,7 +1468,9 @@ mod vectors {
     /// with `skRm` gives `shared_secret`, and the key
     /// schedule with the vector's `suite_id` gives `key` and `base_nonce`. It
     /// does not cover the AEAD step, since krypto offers no ChaCha20Poly1305
-    /// for HPKE, nor the `suite_id` krypto writes for X-Wing.
+    /// for HPKE, nor the `suite_id` krypto writes for X-Wing. Both are checked
+    /// against code that shares no cryptographic library with krypto, by
+    /// `an_x_wing_envelope_sealed_by_other_code_opens` in `tests/hpke.rs`.
     #[test]
     fn xwing_kem_and_key_schedule_match_the_hpke_pq_vector() {
         const SK_RM: &str = "b6bfa0299b955e85224df2e468f29eeab377ff3b96d4462b39447a22d32b91be";

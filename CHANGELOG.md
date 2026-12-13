@@ -30,6 +30,12 @@ the API document says; the whole HMAC lay on the stack before. The base nonce of
 schedule is wiped when dropped. In krypto-py, a `RollbackError` whose attributes cannot be set
 is answered with that error, not with a `RollbackError` that lacks them.
 
+### Added — a test opens an X-Wing envelope that other code has sealed *(2026-12-13)*
+
+No published vector has HPKE with X-Wing and AES-256-GCM. A test now opens one envelope sealed
+to the published key pair of draft-ietf-hpke-pq-05 by a program that shares no cryptographic
+library with krypto; the file is `tests/fixtures/independent-hpke-xwing.bin`.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of

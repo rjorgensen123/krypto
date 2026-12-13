@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! HPKE base mode: the envelope layout, roundtrips, and failure modes. The
-//! published test vectors are checked in `src/hpke.rs`, at the inner steps.
+//! HPKE base mode: the envelope layout, roundtrips, and failure modes, and an
+//! envelope sealed by code that shares no cryptographic library with krypto.
+//! The published test vectors are checked in `src/hpke.rs`, at the inner steps.
 
 use krypto::exchange::{x25519_keypair, X25519_KEY_LEN};
 use krypto::hpke::{
@@ -383,6 +384,36 @@ fn hpke_xwing_roundtrip() {
         hpke_open(&secret_key, b"other", aad, &envelope),
         Err(Error::Auth)
     ));
+}
+
+/// An X-Wing envelope with AES-256-GCM, sealed once to the published key pair
+/// of draft-ietf-hpke-pq-05, Appendix A.5, opens to its plaintext. It was
+/// sealed by a program written for this purpose from
+/// draft-connolly-cfrg-xwing-kem and RFC 9180, on libraries krypto does not
+/// use (libcrux-ml-kem, libcrux-curve25519, tiny-keccak and ring), which
+/// reproduces the published values of that appendix before it seals. It
+/// cannot be made again from this repository.
+#[test]
+fn an_x_wing_envelope_sealed_by_other_code_opens() {
+    let private = SecretBuf::from_vec(
+        krypto::hex::decode("b6bfa0299b955e85224df2e468f29eeab377ff3b96d4462b39447a22d32b91be")
+            .unwrap(),
+    )
+    .unwrap();
+    let envelope = include_bytes!("fixtures/independent-hpke-xwing.bin");
+    let pt = hpke_open(
+        &private,
+        b"krypto test: an envelope sealed by other code",
+        b"associated data",
+        envelope,
+    )
+    .unwrap();
+    pt.expose(|p| {
+        assert_eq!(
+            p,
+            b"This envelope was sealed by an implementation krypto did not write."
+        )
+    });
 }
 
 /// Cross-generation: an X25519 recipient key still seals as kem_id 0x0020, and

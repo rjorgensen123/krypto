@@ -734,7 +734,8 @@ fn a_store_with_a_file_name_of_240_bytes_can_be_written() {
 /// (0.8.0) Files made once by an earlier build, with the master key 0..32: a
 /// blob for each algorithm and a store. (0.10.0) An HPKE envelope for each
 /// KEM, made once by this code, to the recipient private key 0..32. They must
-/// open for as long as the format is frozen.
+/// open for as long as the format is frozen. (0.10.0) The X-Wing envelope
+/// sealed by other code is opened in `tests/hpke.rs`.
 #[test]
 fn files_made_once_still_open() {
     let mk = MasterKey::from_bytes(SecretBuf::from_vec((0u8..32).collect()).unwrap()).unwrap();
