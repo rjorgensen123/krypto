@@ -11,6 +11,12 @@ Every notable change to this crate is recorded here. The format follows
 A review of code, specification and documents by Gemini 4 Argon and a code review by Mistral Vibe
 with Opus 5.5 agents, both made on 0.10.0-rc4 on 2026-12-11, are added to the list of reviews.
 
+### Changed — CI runs the Python binding on Python 3.12 *(2026-12-13)*
+
+The `python-binding` job in both workflows runs in the `python:3.12-bookworm` image, and installs
+Rust with a pinned `rustup-init` that is checked against its SHA-256. It ran on Debian 12's
+Python 3.11 before.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of
