@@ -37,14 +37,16 @@ large), as for `hpke_open`; `1` when stdin
 cannot be read or stdout cannot be written, as when the reader of a pipe is gone, *(0.9.0)* when
 a DER structure it reads or an OpenPGP input holds more than 4096 elements, or *(0.10.0)* for a
 krypto blob larger than the largest blob, 64 MiB and 86 bytes, which the library answers with
-`Format`: the report gives its length and says it is too large, and the library's message goes to
-stderr; and `2` when
+`Format`, and for a store file larger than `MAX_STORE_BYTES`, 16 MiB, which `SecretStore::open`
+answers with `Format`: the report gives its length and says it is too large, and the library's
+message goes to stderr; and `2` when
 stdin is more than *(0.10.0)* `hpke::MAX_HPKE_ENVELOPE_BYTES` (64 MiB and 1147 bytes, the
 largest HPKE envelope, which is larger than the largest blob; it was 64 MiB), or for a wrong
 call: `inspect` takes no arguments, apart from `--help`
 and `-h`, which print the help. Other changes to a blob or to an HPKE envelope still give a
 report and exit `0`; it takes `open` or `hpke_open`, with the key, to find them. A store file of a
-version krypto does not know, and a version 1 store file cut short of its 37-byte header, are
+version krypto does not know, of at most `MAX_STORE_BYTES`, and a version 1 store file cut short
+of its 37-byte header, are
 reported with exit `0`: `SecretStore::open` answers `Format` for them, not `Auth`. `inspect` reads
 a store file with its own reader, not the library's. *(0.10.0)* For an HPKE envelope with exit `3`
 the report still shows what the header says, as far as it can be read, and names what is wrong.

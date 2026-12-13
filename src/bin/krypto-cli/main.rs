@@ -375,8 +375,9 @@ fn run(argv: Vec<String>) -> Result<(), Fail> {
             if found.changed {
                 return Err(Fail::krypto(krypto::Error::Auth));
             }
-            // A krypto blob larger than the largest blob: the library's
-            // `Format` error, exit 1, after the report (0.10.0).
+            // A krypto blob larger than the largest blob, or a store file
+            // larger than `MAX_STORE_BYTES`: the library's `Format` error,
+            // exit 1, after the report (0.10.0).
             if let Some(e) = found.refused {
                 return Err(Fail::krypto(e));
             }

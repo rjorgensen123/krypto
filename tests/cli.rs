@@ -558,6 +558,37 @@ fn inspect_reads_store_files_of_both_versions() {
     );
 }
 
+/// `inspect` reads a store file of `MAX_STORE_BYTES` as any other, and reports
+/// one byte more as too large, ending with a `Format` error, exit 1, as
+/// `SecretStore::open` refuses it and as for a blob too large.
+#[test]
+fn inspect_of_a_store_file_larger_than_max_store_bytes_is_exit_1() {
+    let mut file = store_file(&master(3), 1, 0, &["db/password"]);
+    file.resize(krypto::MAX_STORE_BYTES, 0);
+    let out = run(&["inspect"], &file);
+    let report = text(&out);
+    assert_eq!(out.code, 0, "{report}");
+    assert!(
+        report.starts_with("krypto store file") && report.contains("db/password"),
+        "{report}"
+    );
+
+    file.push(0);
+    let out = run(&["inspect"], &file);
+    let report = text(&out);
+    assert_eq!(out.code, 1, "{report}");
+    assert_eq!(
+        report,
+        format!(
+            "krypto store file (krypto::SecretStore)\n  bytes       {}, too large: a store \
+             file is at most {}",
+            krypto::MAX_STORE_BYTES + 1,
+            krypto::MAX_STORE_BYTES
+        )
+    );
+    assert!(out.stderr.contains("format error"), "{}", out.stderr);
+}
+
 /// `inspect` recognizes the files the common tools made (`openssl`, `gpg`,
 /// `ssh-keygen`, Python's standard library and `cryptography`), in
 /// `tests/fixtures/inspect`, and repeats no line of a PEM body.
@@ -629,6 +660,35 @@ fn inspect_tells_what_others_made() {
             }
         }
     }
+}
+
+/// `inspect` names a P-256 private key only where the DER structure is a
+/// PKCS#8 PrivateKeyInfo: a P-256 certificate signing request with the short
+/// subject `CN=abcd`, made by `openssl req` with a throwaway key, is a request,
+/// not a private key.
+#[test]
+fn inspect_tells_a_p256_request_with_a_short_subject_from_a_private_key() {
+    let csr = hex::decode(concat!(
+        "3081c93071020100300f310d300b06035504030c04616263643059301306072a8648ce3d02010608",
+        "2a8648ce3d030107034200044913e920f44c61594200cd72cd6780a0302b3116b4cb8bdbcc59a683",
+        "aa33cb8a5909dc091b8b316e27073b1b9bdd7ab2593beb0feb84e63717fa60c1959dd01ea000300a",
+        "06082a8648ce3d040302034800304502206f81cc425dfb2e0fba7fbdcf473afb7f21e555848a175f",
+        "7e6eac21a977cca6b2022100c726342b883765489198fefa86d1b562b1c7d1012811a7058b8289a2",
+        "8a23d38c",
+    ))
+    .unwrap();
+    let out = run(&["inspect"], &csr);
+    assert_eq!(
+        (out.code, text(&out)),
+        (
+            0,
+            "certificate signing request (PKCS#10)\n  signature   ECDSA with SHA-256\n  \
+             public key  EC P-256"
+                .to_string()
+        ),
+        "{}",
+        out.stderr
+    );
 }
 
 /// `inspect` tells an age file from its header alone (0.10.0): the binary

@@ -17,6 +17,12 @@ The `python-binding` job in both workflows runs in the `python:3.12-bookworm` im
 Rust with a pinned `rustup-init` that is checked against its SHA-256. It ran on Debian 12's
 Python 3.11 before.
 
+### Fixed — krypto-cli: `inspect` reads the structure before it names a P-256 private key *(2026-12-13)*
+
+`inspect` reported a P-256 certificate request with a short subject as an ECDSA P-256 private key:
+it looked for byte patterns where it now reads the PKCS#8 structure. A store file larger than
+`MAX_STORE_BYTES` is reported as too large, with exit 1, as a blob that is too large already was.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of

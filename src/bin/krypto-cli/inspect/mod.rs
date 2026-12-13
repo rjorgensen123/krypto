@@ -16,7 +16,8 @@ use krypto::hpke::{
     HPKE_TAG_LEN, HPKE_X25519_ENC_LEN, HPKE_XWING_ENC_LEN, HPKE_XWING_PUBLIC_LEN,
 };
 use krypto::sign::{
-    MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN, MLDSA65_PUBLIC_LEN, MLDSA65_SIG_LEN,
+    MAX_ECDSA_P256_PKCS8_BYTES, MLDSA65_ED25519_PUBLIC_LEN, MLDSA65_ED25519_SIG_LEN,
+    MLDSA65_PUBLIC_LEN, MLDSA65_SIG_LEN,
 };
 use krypto::{base64, blob_key_id, hex};
 
@@ -35,9 +36,9 @@ mod text;
 /// the KEM its header names allows, which is `Auth` at `hpke_open` (0.10.0).
 /// `too_deep` is set where the depth limit kept `inspect` from unwrapping
 /// further, and the report says so (0.8.2). `refused` holds the library's
-/// `Format` answer for a krypto blob larger than the largest blob: the report
-/// says the blob is too large, and the command ends with that error, exit 1
-/// (0.10.0).
+/// `Format` answer for a krypto blob larger than the largest blob, and for a
+/// store file larger than `MAX_STORE_BYTES`: the report says it is too large,
+/// and the command ends with that error, exit 1 (0.10.0).
 pub struct Finding {
     pub what: String,
     pub facts: Vec<(&'static str, String)>,
@@ -479,6 +480,27 @@ fn store(input: &[u8]) -> Option<Finding> {
         return None;
     }
     let found = Finding::new("krypto store file (krypto::SecretStore)");
+    // Larger than the largest store file, `MAX_STORE_BYTES`; stdin for
+    // `inspect` may hold more. `SecretStore::open` answers `Format` before it
+    // reads the header: the report says the file is too large, and the command
+    // ends with that error, exit 1, as for a blob too large (0.10.0). The
+    // library reads a store file only from a path, so the error is made here,
+    // with the library's message.
+    if input.len() > krypto::MAX_STORE_BYTES {
+        let mut found = found.fact(
+            "bytes",
+            format!(
+                "{}, too large: a store file is at most {}",
+                input.len(),
+                krypto::MAX_STORE_BYTES
+            ),
+        );
+        found.refused = Some(krypto::Error::Format(format!(
+            "store file is too big (> {} bytes)",
+            krypto::MAX_STORE_BYTES
+        )));
+        return Some(found);
+    }
     if input.len() < 5 {
         return Some(found.fact("header", "cut short"));
     }
@@ -575,17 +597,31 @@ fn entries_of(
     (count, names, algs, damaged)
 }
 
-const OID_EC_PUBLIC_KEY: &[u8] = &[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
-const OID_P256: &[u8] = &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+/// The content of the OID id-ecPublicKey, 1.2.840.10045.2.1.
+const OID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+/// The content of the OID prime256v1 (P-256), 1.2.840.10045.3.1.7.
+const OID_P256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
 
-/// E4: a P-256 private key as krypto writes it, PKCS#8 DER.
+/// E4: a P-256 private key as krypto writes it, PKCS#8 DER: a PrivateKeyInfo,
+/// `SEQUENCE { INTEGER 0, SEQUENCE { id-ecPublicKey, prime256v1 }, OCTET
+/// STRING privateKey, … }`, of at most `MAX_ECDSA_P256_PKCS8_BYTES`, the
+/// longest the library takes. Anything else is left to the readers that follow.
 fn pkcs8_p256(input: &[u8]) -> Option<Finding> {
-    let head = &input[..input.len().min(48)];
-    let has = |oid: &[u8]| head.windows(oid.len()).any(|w| w == oid);
-    // SEQUENCE, then the version INTEGER 0, then the two OIDs.
-    let pkcs8 = input.len() < 512 && input.first() == Some(&0x30) && has(&[0x02, 0x01, 0x00]);
-    (pkcs8 && has(OID_EC_PUBLIC_KEY) && has(OID_P256))
-        .then(|| Finding::new("ECDSA P-256 private key (PKCS#8, DER)").fact("key", "not shown"))
+    if input.len() > MAX_ECDSA_P256_PKCS8_BYTES {
+        return None;
+    }
+    let outer = der::whole(input).filter(|t| t.tag == der::SEQUENCE)?;
+    let parts = der::children(outer.body)?;
+    let [version, alg, key, ..] = parts.as_slice() else {
+        return None;
+    };
+    let (oid, curve) = der::algorithm(alg)?;
+    let p256 = version.tag == der::INTEGER
+        && version.body == [0]
+        && oid.body == OID_EC_PUBLIC_KEY
+        && curve.is_some_and(|c| c.tag == der::OID && c.body == OID_P256)
+        && key.tag == der::OCTET_STRING;
+    p256.then(|| Finding::new("ECDSA P-256 private key (PKCS#8, DER)").fact("key", "not shown"))
 }
 
 /// E6: an ECDSA signature, DER: SEQUENCE { INTEGER r, INTEGER s }.
