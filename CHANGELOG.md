@@ -6,6 +6,11 @@ Every notable change to this crate is recorded here. The format follows
 
 ## [0.10.0]
 
+### Changed — `docs/Reviews.md` lists two reviews of 0.10.0-rc4 *(2026-12-13)*
+
+A review of code, specification and documents by Gemini 4 Argon and a code review by Mistral Vibe
+with Opus 5.5 agents, both made on 0.10.0-rc4 on 2026-12-11, are added to the list of reviews.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of
