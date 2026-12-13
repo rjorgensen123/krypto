@@ -18,9 +18,14 @@ guarantee.
 pip install krypto-py
 ```
 
-It needs Python 3.11 or newer, and is tested with 3.11 and 3.12. *(0.8.2)* The module declares that
+It needs Python 3.11 or newer, and is tested with 3.12. *(0.8.2)* The module declares that
 it needs the GIL (`gil_used = true`), because krypto-py is built and tested only with Python that
-has the GIL; it is not tested on a free-threaded Python.
+has the GIL; it is not tested on a free-threaded Python. In most calls krypto's own code keeps
+the GIL while it runs, so other threads wait; a function you pass in, as to `expose` or
+`fill_with`, is Python code, and Python switches threads during it as usual.
+`MasterKey.from_secret_file`, the `SecretStore` calls that read or write its file and the three
+`password` functions release it while krypto works, and a call that waits for another call on
+the same `SecretBuf` or `SecretStore` releases it while it waits.
 
 ```python
 import krypto_py as krypto
@@ -88,7 +93,8 @@ joined = krypto.SecretBuf.fill_with(len(first) + len(second), join)
 
 `fill_with` and `fill_with_limit` have the same names as in Rust, not the same protection. The
 buffer the function writes into is a `bytearray` in Python's ordinary memory; what it holds when
-the function returns is copied into locked memory, and the `bytearray` is then overwritten with
+the function returns is copied into locked memory, by way of one more copy in ordinary memory
+that krypto wipes, and the `bytearray` is then overwritten with
 zeros, also when the function raises or changed its length. So in Python they protect no more
 than `from_vec` with a `bytearray` does, and the copies `expose` hands the function are Python's,
 as always. The overwrite covers the `bytearray` as it is when the function is done. If the
@@ -294,7 +300,8 @@ once each take Argon2's memory, 64 to 320 MiB per call. The two jobs, and the pr
 [Passwords](Usage.md#passwords).
 
 *(0.8.2)* `password.verify` accepts Argon2id, version 19, with parameters within the range in
-[Passwords](Usage.md#passwords), and associated data if the string carries it; within that it takes
+[Passwords](Usage.md#passwords), and associated data (`data=`) of up to 32 bytes if the string
+carries it; within that it takes
 somewhat more than krypto writes, as [API](API.md#password--passwords) says. Any other stored
 string, such as an Argon2i hash from another tool or one made with a secret key (`keyid=`), raises
 `FormatError`, before Argon2 runs.

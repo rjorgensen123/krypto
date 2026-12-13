@@ -1,6 +1,6 @@
 # SPEC-krypto — what krypto is, how it is built, and why
 
-**Status:** draft · **Spec version:** 0.3 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.4 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This is the top document of krypto's specification. It says what krypto is for, the
 principles it is built on, how its parts fit together, why the main choices were made, and how
@@ -227,19 +227,26 @@ implementation, and one parameter set is checked the other way), the key forms, 
 format, for AES-256-GCM only, the one cipher both sides implement. The joining of the hybrid
 signature is krypto's own too, and has published vectors: signing is randomized, so the
 signatures RFC 10073 publishes are verified, and a signature krypto makes is verified, not
-compared. The HPKE envelope is krypto's own as well, and its inner steps have published
+compared. ML-DSA-65 alone (FIPS 204), in the forms of RFC 9881, has published vectors as well:
+the private key RFC 9881 publishes gives its public key, and the signature of its self-signed
+certificate verifies; NIST's ACVP vectors give the public key of three seeds, and their
+verification case with the empty context does not verify. The HPKE envelope is krypto's own
+as well, and its inner steps have published
 vectors: for DHKEM(X25519) with AES-256-GCM, RFC 9180's vector is followed through the
 decapsulation, the key schedule and the first sealing and opening, and for X-Wing, the vector
 of the HPKE working group's post-quantum draft (SPEC-hpke) through the public key made from
 the private key, the decapsulation and the key schedule for the vector's own suite, not the
-sealing, since that vector uses a cipher krypto does not offer for HPKE.
+sealing, since that vector uses a cipher krypto does not offer for HPKE. An X-Wing envelope
+with AES-256-GCM, sealed once to that vector's key pair by a program that shares no
+cryptographic library with krypto, is kept as a fixed test file and opens, which checks the
+key schedule for krypto's own suite and the AEAD step against other code.
 The library and the binding
 open each other's output. Blobs, store files and two HPKE envelopes, one for each KEM, made
 with the formats as they are now are kept as fixed test files and must keep opening, and so
 must a store file built byte for byte from SPEC-secretstore; the two breaks SPEC-blob names
 stand. The protections of memory and the hardening steps are read back from the kernel.
 SPEC-primitives gives the check of each of its algorithms in a table; the check of the HPKE
-envelope is given here and in SPEC-hpke.
+envelope is given here.
 
 What the checks cannot show: that protected memory was wiped before it was given back, that
 nothing of a password is left after Argon2, and what a real core dump holds. The layer that
@@ -287,6 +294,8 @@ Outside krypto:
 - RFC 9106 — Argon2
 - RFC 10073 — ML-DSA-65 with Ed25519, the hybrid signature, whose published signatures are
   verified
+- FIPS 204 — ML-DSA, with NIST's ACVP test vectors; RFC 9881 — ML-DSA in X.509, the forms of
+  ML-DSA-65 alone, whose published private key, public key and certificate are used
 - RFC 9180 — HPKE, whose test vectors are used
 - Linux manual pages: getrandom(2), random(4), close_range(2)
 
@@ -297,3 +306,4 @@ Outside krypto:
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-05 | How algorithms and versions change: read what the data says, write the newest by default, and keep reading what krypto has written; HPKE as the one format for a message sealed to a public key, and SPEC-hpke in the list of documents; signatures name no algorithm; how the HPKE envelope and the hybrid signature are checked |
 | 0.3 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |
+| 0.4 | 2026-12-13 | ML-DSA-65 alone and its published vectors, in how correctness is established and in the references; an X-Wing envelope sealed by code that shares no cryptographic library with krypto |

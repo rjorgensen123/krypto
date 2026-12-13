@@ -41,8 +41,9 @@
 //! guess.
 //!
 //! Base mode authenticates no one (RFC 9180 §9.1.2, §9.8): whoever holds the
-//! recipient's public key can seal; the caller authenticates the peer's public
-//! key by its own means.
+//! recipient's public key can seal, and an envelope carries no protection
+//! against replay; the caller authenticates the peer's public key by its own
+//! means.
 //!
 //! Private keys and the plaintext cross the API only as [`SecretBuf`]; the
 //! shared secret and the traffic key are held in locked memory. Data that is

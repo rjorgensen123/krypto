@@ -429,8 +429,12 @@ fn p256_signature(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 /// Verify an ASN.1 DER ECDSA P-256 signature (over SHA-256) against a SEC1
-/// public point (compressed or uncompressed). `Error::Auth` when the
+/// public point (uncompressed, compressed or compact). `Error::Auth` when the
 /// signature does not hold; `Error::Format` on malformed key/signature.
+///
+/// Both `(r, s)` and `(r, n − s)` verify: anyone can make a second valid
+/// signature from a first, so the bytes of a signature cannot serve as its
+/// identity.
 ///
 /// ECDSA P-256 is on the way out (0.10.0); use the hybrid,
 /// [`mldsa65_ed25519_verify`].

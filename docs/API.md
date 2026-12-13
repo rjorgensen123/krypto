@@ -1147,7 +1147,10 @@ the ciphertext, which opens again. draft-ietf-hpke-pq-05, Appendix A.5, base mod
 HKDF-SHA256 and ChaCha20Poly1305: the public key made from the private key, the shared secret
 from decapsulation, and the key and base nonce from the key schedule with that vector's suite id.
 No published vector has X-Wing with AES-256-GCM, and krypto offers no ChaCha20Poly1305 for HPKE,
-so the AEAD step of the X-Wing suite is not checked against a vector. Two envelopes made once by
+so the AEAD step of the X-Wing suite is not checked against a vector. *(0.10.0)* It is checked
+against other code: an X-Wing envelope with AES-256-GCM, sealed once to that vector's key pair
+by code that shares no cryptographic library with krypto (`tests/hpke.rs` says what it is), is
+kept as a fixed test file and opens with `hpke_open`. Two envelopes made once by
 this code, one for each KEM, must open for as long as the format is frozen.
 
 ---
@@ -1414,7 +1417,7 @@ How the Rust forms read in Python:
 | Locked memory | Counted against `RLIMIT_MEMLOCK` of the process | The same, in the Python process |
 | `fork` | The child's copies of locked pages are not locked | The same |
 | `harden` | Applies to the process | Applies to the Python process; `close_inherited_fds` closes the interpreter's own descriptors too |
-| The GIL | — | *(0.8.2)* The module declares that it needs the GIL (`gil_used = true`): krypto-py is built and tested only with Python that has the GIL, not on a free-threaded Python |
+| The GIL | — | *(0.8.2)* The module declares that it needs the GIL (`gil_used = true`): krypto-py is built and tested only with Python that has the GIL, not on a free-threaded Python. Apart from the calls and the waits the next row names, which release it, krypto's own code keeps the GIL while it runs, so other threads wait; a function passed in, as to `expose` or `fill_with`, is Python code, and Python switches threads during it as usual |
 | Long calls | — | `password::hash`, `verify` and `derive_key` release the GIL, so threads that run them at once each take Argon2's memory, 64 to 320 MiB per call; the salt of `derive_key` must be `bytes` (a `bytearray` or `memoryview` is a `TypeError`), so it cannot change while Argon2 runs; *(0.9.0)* `MasterKey.from_secret_file` releases the GIL too, so other threads keep running while it waits for the writer of a pipe; *(0.10.0)* so do the calls of `SecretStore` that read or write its file, `open`, `open_with_version`, `open_with_min_counter`, `put`, `delete`, `rotate`, `upgrade` and `key_id_from_file`, while krypto does the work; `get`, `contains`, `list`, `version`, `counter` and `key_id` work in memory and keep the GIL. *(0.10.0)* A thread that calls a store while another call on the same store runs waits for its turn, with the GIL released while it waits, and then finds the store as that call left it: after `rotate` or `upgrade`, consumed. A call on the `SecretBuf` that `put` is storing waits for the `put` in the same way |
 | A panic inside krypto | Unwinds to the caller | Becomes `pyo3_runtime.PanicException`, which derives from `BaseException`, so `except Exception` does not catch it |
 

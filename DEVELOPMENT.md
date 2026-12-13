@@ -13,7 +13,7 @@ how to use it is in the [README](README.md) and under [`docs/`](docs/Home.md).
 | `src/bin/krypto-cli/` | The test tool `krypto-cli`, with `inspect` |
 | `krypto-py/` | The Python binding, built from the same code |
 | `tests/` | Integration tests, one file per area, and `tests/fixtures/` with files made once that must still open |
-| `docs/` | `API.md` is the contract; `Usage.md`, `Python.md`, `Cli.md`, `Inspect.md` and `Home.md` explain |
+| `docs/` | `API.md` is the contract; `Usage.md`, `Python.md`, `Cli.md`, `Inspect.md` and `Home.md` explain; `Reviews.md` lists the reviews krypto has had |
 | `spec/` | The specification: the design and its reasons, the threat model, and the stored formats |
 | `.gitea/workflows/`, `.github/workflows/` | CI on Gitea and on GitHub, with the same checks in both; the ASan job runs on Gitea only |
 

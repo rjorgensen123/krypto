@@ -674,7 +674,9 @@ HPKE base mode as a one-shot operation (RFC 9180): the envelope says what it is
 authenticated, and no nonce is carried. The KEM follows the recipient's key: X-Wing, the
 post-quantum hybrid, for a key from `hpke::hpke_kem_keypair`, and X25519 for a key from
 `exchange::x25519_keypair`, as above. Checked against RFC 9180's test vectors for the X25519
-suite, and against a published X-Wing vector for the KEM and the key schedule. `info` binds the
+suite, against a published X-Wing vector for the KEM and the key schedule, and against an X-Wing
+envelope with AES-256-GCM sealed by code that shares no cryptographic library with krypto
+(`tests/hpke.rs`). `info` binds the
 envelope to its purpose and is never empty; `aad` is authenticated after the header and is not
 stored in the envelope. Base mode authenticates no one — check the recipient's public key by
 your own means. See [SPEC-hpke](../spec/SPEC-hpke.md) for the format and the rules, and the

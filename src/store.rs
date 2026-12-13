@@ -786,7 +786,8 @@ impl<'a> SecretStore<'a> {
             // byte after the header, which says whether the file is what was
             // written.
             let k_check = master.derive(CTX_V2_KEY_CHECK, &salt)?;
-            // key_check = HMAC-SHA256(K_check, "FST1" || ver || salt) = data[0..21]
+            // key_check, the field at data[37..69], is
+            // HMAC-SHA256(K_check, "FST1" || ver || salt); that input is data[0..21].
             let expected_check = crate::hmac_sha256(&k_check, &data[0..5 + SALT_LEN])?;
             if !crate::ct_eq(&expected_check, &key_check) {
                 return Err(Error::WrongKey);

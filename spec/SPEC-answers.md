@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Status:** draft · **Spec version:** 0.6 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.7 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -30,6 +30,10 @@ formats are.
   the process when the system cannot give it (SPEC-blob).
 - **A different failure, a different answer.** Two failures share a class only when a caller
   would do the same about both, or when krypto cannot tell them apart.
+- **More than one fault at once.** Where the document that specifies an operation gives the
+  order of its checks, that order holds; where it gives none and more than one thing is wrong
+  at once, the answer names one of the faults, and each answer is true of the input and the
+  state.
 - **No answer carries a secret.** No message holds key material, a plaintext, a password, a
   salt, or the hash value of a stored password hash, and a decoder never names the character
   it refused or its position, because the text may be a key. A message may name a detail that
@@ -177,3 +181,4 @@ Outside krypto: none.
 | 0.4 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
 | 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made; locked memory that cannot be had is `LockedMemory`, and a random source that does not answer is `RandomSource`, two classes of their own beside `Hardening`, a salt Argon2 cannot draw included |
 | 0.6 | 2026-12-09 | The limits for ML-DSA-65 alone |
+| 0.7 | 2026-12-13 | What krypto answers when more than one thing is wrong at once |

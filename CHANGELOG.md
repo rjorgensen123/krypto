@@ -36,6 +36,14 @@ No published vector has HPKE with X-Wing and AES-256-GCM. A test now opens one e
 to the published key pair of draft-ietf-hpke-pq-05 by a program that shares no cryptographic
 library with krypto; the file is `tests/fixtures/independent-hpke-xwing.bin`.
 
+### Changed — sentences that were missing or inexact in the documents and the specification *(2026-12-13)*
+
+The specification names ML-DSA-65 alone and its vectors, the bound on `data=` in a stored
+password hash, what turning off core dumps answers outside Linux, and what krypto answers when
+more than one thing is wrong at once. The documents say which Python calls keep the GIL, that
+the binding is tested with Python 3.12, and how the X-Wing envelope is checked; doc comments
+name replay, `fork` and the point forms `ecdsa_p256_verify` takes. No code is changed.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of

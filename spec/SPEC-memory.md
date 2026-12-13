@@ -1,6 +1,6 @@
 # SPEC-memory — secrets in memory, and hardening of the process
 
-**Status:** draft · **Spec version:** 0.8 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.9 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto holds a secret while a program runs, what that costs,
 where a secret is at each moment, what the protection does not reach, and the steps krypto
@@ -185,9 +185,9 @@ all.
 
 **Outside Linux** a secret is made locked, fenced and wiped but not kept out of dumps, and no
 error says so. Turning off dumps only sets the limits on the size of a core dump to zero and
-reports success; the three other steps fail with `Hardening`, because each promises one
-concrete effect, and success without it would be untrue. krypto makes its promises on Linux on
-x86_64.
+reports success, or `Hardening` where it cannot set them; the three other steps fail with
+`Hardening`, because each promises one concrete effect, and success without it would be
+untrue. krypto makes its promises on Linux on x86_64.
 
 ## 9. Answers
 
@@ -225,3 +225,4 @@ Outside krypto, in the Linux manual pages: `mmap(2)`, `mprotect(2)`, `mlock(2)`,
 | 0.6 | 2026-12-06 | The stack is overwritten after key agreement and after signing with Ed25519 or ECDSA |
 | 0.7 | 2026-12-09 | Protected memory that cannot be had is `LockedMemory`, and random bytes that cannot be had are `RandomSource`, two answers of their own beside `Hardening` |
 | 0.8 | 2026-12-09 | ML-DSA-65 alone: where its key is, and the stack overwrite after its three private-key operations |
+| 0.9 | 2026-12-13 | Outside Linux, turning off dumps is `Hardening` where it cannot set the limits |

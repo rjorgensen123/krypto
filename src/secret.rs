@@ -17,6 +17,7 @@ use crate::ffi;
 ///   Linux, kept out of core dumps (0.7.2). A non-empty buffer therefore
 ///   counts at least one page (usually 4 KiB) against `RLIMIT_MEMLOCK`; an
 ///   empty one counts none.
+/// - After a `fork`, the child's copies of the locked pages are not locked.
 pub struct SecretBuf {
     pages: ffi::LockedPages,
 }

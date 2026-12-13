@@ -1,6 +1,6 @@
 # SPEC-keys — keys, key derivation, the master key's id, and passwords
 
-**Status:** draft · **Spec version:** 0.2 (2026-12-06) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.3 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies the keys krypto works with: what a master key must be, how working
 keys are derived from it, how a key generation is named, how a key is replaced, and how
@@ -183,7 +183,8 @@ Checking accepts Argon2id, version 19 with the version field present, and the co
 in any order, each from the floor to a ceiling of the High preset plus a quarter
 more memory, one more pass and one more lane: 320 MiB, 5 passes, 5 lanes. It accepts salts of
 8 to 48 bytes and hashes of 10 to 64 bytes. It accepts an associated-data parameter, `data`,
-and then gives it to Argon2; krypto never writes one. It refuses a key identifier parameter,
+of at most 32 bytes, the bound of the Argon2 library krypto uses, and then gives it to Argon2;
+krypto never writes one. It refuses a key identifier parameter,
 which names a secret key krypto does not have. A string that leaves out the passes or the
 lanes is read with Argon2's own defaults, 2 passes and 1 lane, which lie in the range. The
 string is at most 512 bytes. What lies outside all this is `Format`, refused before Argon2 runs, so a stored string cannot make a check cost much more
@@ -232,3 +233,4 @@ Outside krypto:
 |---|---|---|
 | 0.1 | 2026-11-18 | First version |
 | 0.2 | 2026-12-06 | A stored password hash without its salt or without its hash is `Format` |
+| 0.3 | 2026-12-13 | The associated data of a stored password hash is at most 32 bytes |

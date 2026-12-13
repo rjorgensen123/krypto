@@ -37,8 +37,9 @@ own is implemented**.
   builds a list of the public declarations from the Rust code blocks of `docs/API.md` and one from
   the source, and the two must be equal · the test tool `krypto-cli`
   [`docs/Cli.md`](docs/Cli.md), where the same test checks that every command is named, and what
-  its `inspect` recognizes [`docs/Inspect.md`](docs/Inspect.md) · how the code is laid out and the
-  rules a change follows [`DEVELOPMENT.md`](DEVELOPMENT.md)
+  its `inspect` recognizes [`docs/Inspect.md`](docs/Inspect.md) · the reviews krypto has had
+  [`docs/Reviews.md`](docs/Reviews.md) · how the code is laid out and the rules a change follows
+  [`DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Specification:** [`spec/`](spec/README.md) — what krypto is and why it is built as it is, the
   threat model, and its stored formats, written to be read without the code
 - **Changes:** [`CHANGELOG.md`](CHANGELOG.md) · **Version:** see [`VERSION`](VERSION)
@@ -60,8 +61,8 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 
 We support what we build and test ourselves, and nothing more: Linux on x86_64. CI
 runs there, and the `krypto-py` wheels on PyPI are built for it: glibc 2.34 or newer,
-and Python 3.11 and 3.12, the versions we test. A newer Python installs the same
-wheel, but we do not vouch for it until we have tested it. Anywhere else, `pip`
+and Python 3.11 or newer (abi3); we test with Python 3.12. A newer Python installs the
+same wheel, but we do not vouch for it until we have tested it. Anywhere else, `pip`
 builds `krypto-py` from source, which needs a Rust toolchain. It may well work, but
 we do not vouch for it. The code is open, so anyone who needs another platform, or a
 variant of their own, is free to build it.
