@@ -113,7 +113,10 @@ non-empty buffer therefore counts at least one page (usually 4 KiB) against `RLI
 however short it is; an empty one counts none. If the pages cannot be mapped, locked or excluded
 from dumps, construction fails with `Error::LockedMemory` *(0.10.0)*. Plaintexts from `open` and
 `SecretStore::get`, and keys such as `MasterKey` and `DerivedKey`, hold a buffer too and count
-while they live. The limit is set outside krypto, and its default differs between systems: at
+while they live. A call that returns no secret can hold one while it works, and fail with
+`Error::LockedMemory` *(0.10.0)* too: `MasterKey::key_id`, `SecretStore::put`, `rotate` and
+`upgrade`, on a v2 file also its opens and `delete`, and `hpke_seal`, `hpke_seal_with` and
+`hpke_upgrade`. The limit is set outside krypto, and its default differs between systems: at
 64 KiB, a common default, and with 4 KiB pages, about 16 non-empty buffers of up to one page each
 can be alive at once. When it is reached, locking fails, and so does construction, with
 `Error::LockedMemory` *(0.10.0)*. Raise it outside krypto, with `ulimit -l` or in the service
@@ -156,7 +159,8 @@ impl SecretBuf {
 `expose` is the **only** path to the plaintext, and the reference cannot escape the closure.
 
 *(0.9.0)* `from_vec` takes at most `MAX_DATA_BYTES` (64 MiB); more is `Format`, refused before any
-memory is locked, and the source is zeroized on that path too. `from_string` has the same limit,
+memory is locked, and the source is zeroized on that path too, and when locked memory cannot be
+had (`LockedMemory` *(0.10.0)*). `from_string` has the same limit,
 counted in bytes.
 
 *(0.10.0)* **A secret made in place.** `fill_with` gives a buffer of `len` bytes in locked memory,
@@ -479,7 +483,8 @@ file name, or `store` for one that is not valid UTF-8, as in the lock file's nam
 name longer than 200 bytes goes in as at most its first 200 bytes, cut at a character boundary,
 so where file names may be 255 bytes long, the tmp file's name fits for every store whose lock
 file's name does.
-*(0.7.2)* An existing file with any other mode gets 0600 when opened. If the process may
+*(0.7.2)* An existing file with any other mode, *(0.10.0)* a setuid, setgid or sticky bit
+included, gets 0600 when opened. If the process may
 not change it — it does not own the file, or *(0.8.2)* the file system is read-only — the file is
 left as it is and `open` goes on. *(0.8.2)* The mode is changed only once `open` has read the file
 as a store, so a file that is not a store keeps its mode.
@@ -608,7 +613,7 @@ to the same master key.
 
 *(0.9.0)* The counter never wraps: a v2 store whose counter is at the maximum of a u64 refuses to
 write.
-`put` and `delete` fail with `Error::Hardening`, the error says that the counter is at its maximum
+`put`, and `delete` of a name that is in the store, fail with `Error::Hardening`, the error says that the counter is at its maximum
 and that the store must be rotated, and nothing is written.
 
 *(0.9.0)* **`key_id`.** 16 random bytes that krypto draws when a store is created and again at each
@@ -618,6 +623,7 @@ it takes no lock, creates nothing and reads no more than the header, and the val
 file says and is **not authenticated**. It fails with `Io` if the file cannot be opened, a missing
 file or a socket included, and with `Format` if it is not a store file: not a regular file, larger than
 `MAX_STORE_BYTES`, the wrong magic, an unknown version, or shorter than the header of its version.
+A FIFO at the path does not make it wait.
 krypto keeps no record of which master key a store is under; a caller that wants that overview
 keeps it, and can use `key_id` as the store's id in it. A store file is not tied to its path:
 which file belongs where is the caller's to know, and `key_id` is what tells two stores apart.
@@ -749,7 +755,8 @@ pub fn derive_key(password: &SecretString, salt: &[u8], preset: Preset)
   (it names a secret key krypto does not have), parameters outside the range, *(0.10.0)* a string
   without its salt or without its hash — is `Format`,
   refused before Argon2 runs, so a stored string cannot make one call use more memory or time than
-  that.
+  that. *(0.10.0)* The message of such a `Format` never carries the salt or the hash, and names a
+  refused algorithm as the string gives it.
 - When the working memory of Argon2 cannot be had, `hash` and, *(0.9.0)*, `derive_key` answer
   `Hardening`, while `verify` answers `Format`; *(0.10.0)* when Argon2 cannot draw the salt for
   `hash` from the random source, `hash` answers `RandomSource`; when Argon2 fails in another way,
@@ -790,7 +797,9 @@ parameter-dependent** — a preset adjustment changes the key it yields.
 
 *(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
 quantum computer. They work as before in this version and are marked as deprecated: a program that
-uses them gets a warning when it is built. A later version of krypto removes them. Move to the
+uses them gets a warning when it is built. They are not removed at once: the removal comes some
+time in 2027. At least two versions before the version that removes them, krypto adds a countdown
+that names that version: in the deprecation note, in the documents and in the CHANGELOG. Move to the
 hybrid signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out
 the new public key, and sign with it. A program that does not move stays on the version of krypto
 it has.
@@ -824,7 +833,9 @@ the 33-byte forms: compressed, leading `0x02` or `0x03`, and compact, leading `0
 *(0.10.0)* Both are on the way out, and their nine functions, `ed25519_*` and `ecdsa_p256_*`, are
 deprecated: each carries `#[deprecated(since = "0.10.0")]` with a note that says what to use, so a
 build that calls one gets a warning, and from Python each call gives a `DeprecationWarning` with
-the same note. They answer as before. The constants are not deprecated.
+the same note, after the arguments are converted and before the function runs: where warnings are
+turned into errors, the call raises `DeprecationWarning` and krypto's function does not run. They
+answer as before. The constants are not deprecated.
 
 ```rust
 pub const ED25519_SEED_LEN: usize = 32;
@@ -879,15 +890,20 @@ The checks come in this order, each before anything is hashed. `mldsa65_ed25519_
 over 255 bytes, a message over `MAX_DATA_BYTES` and a private key that is not 64 bytes → `Format`;
 then a failure of the random source → `RandomSource`, and a signing step that fails for a reason
 no input can cause → `Hardening`. `mldsa65_ed25519_public`: a private key that is not 64 bytes →
-`Format`. `mldsa65_ed25519_keypair`: a failure of the random source → `RandomSource`.
-`mldsa65_ed25519_verify`: a context over 255 bytes, a message over `MAX_DATA_BYTES`, a public key
+`Format`. `mldsa65_ed25519_keypair`: locked memory that cannot be had → `LockedMemory`, and a
+failure of the random source → `RandomSource`. `mldsa65_ed25519_public` and
+`mldsa65_ed25519_keypair`: a public key that does not come out at 1984 bytes → `Hardening`, which
+no input causes. `mldsa65_ed25519_verify`: a context over 255 bytes, a message over
+`MAX_DATA_BYTES`, a public key
 that is not 1984 bytes and a signature that is not 3373 bytes → `Format`, so an Ed25519 key or
 signature handed to it is `Format`; then the Ed25519 half of the public key, its last 32 bytes,
 under the strict rule of `ed25519_verify`: not a point, or not the canonical encoding of its
 point → `Format`; then the halves: an ML-DSA-65 half that does not decode or does not verify →
 `Auth`, and an Ed25519 half that fails the strict check (a key or an R of small order, an R that
 is not a point, an S not below the group order, an equation that does not hold) → `Auth`, with
-the same condition on S as for `ed25519_verify` (below). Which half failed is not said. The last
+the same condition on S as for `ed25519_verify` (below). Which half failed is not said. The
+ML-DSA-65 half of the public key, its first 1952 bytes, is taken as it is: any 1952 bytes decode
+as a key, as at `mldsa65_verify`. The last
 64 bytes of a hybrid signature are an Ed25519 signature over `M'`, not over the message, under the
 Ed25519 half of the key, as RFC 10073 describes; the halves of a hybrid key are for that key only.
 
@@ -911,8 +927,10 @@ The checks come in this order. `mldsa65_sign`: a message over `MAX_DATA_BYTES` a
 that is not 54 bytes → `Format`; then a private key that is not the seed form for ML-DSA-65 →
 `Format`; then a failure of the random source → `RandomSource`, and a signing step that fails for
 a reason no input can cause → `Hardening`. `mldsa65_public`: a private key that is not 54 bytes,
-then one that is not the seed form → `Format`. `mldsa65_keypair`: a failure of the random source
-→ `RandomSource`. `mldsa65_verify`: a message over `MAX_DATA_BYTES`, a public key that is not 1952
+then one that is not the seed form → `Format`. `mldsa65_keypair`: locked memory that cannot be had
+→ `LockedMemory`, and a failure of the random source → `RandomSource`. `mldsa65_public` and
+`mldsa65_keypair`: a public key that does not come out at 1952 bytes → `Hardening`, which no input
+causes. `mldsa65_verify`: a message over `MAX_DATA_BYTES`, a public key that is not 1952
 bytes and a signature that is not 3309 bytes → `Format`; then a signature that does not decode or
 does not verify → `Auth`. A weak public key is accepted: whose key it is belongs to the caller.
 Tested against RFC 9881, Appendix C: the published private key gives the published public key and
@@ -920,10 +938,12 @@ is, byte for byte, the prefix krypto writes followed by its seed, and the signat
 self-signed certificate verifies; and against NIST's ACVP vectors: three key generation cases, and
 the verification case with the empty context, which does not verify.
 
-A signature that does not hold → `Auth`. For Ed25519, a public key that is not 32 bytes or not a
-point on the curve, and a signature that is not 64 bytes, are `Format`; in a signature of 64 bytes,
+A signature that does not hold → `Auth`. For Ed25519, a seed that is not 32 bytes, a public key
+that is not 32 bytes or not a point on the curve, and a signature that is not 64 bytes, are
+`Format`; in a signature of 64 bytes,
 an S that is not below the group order or an R that is not the canonical encoding of a point is
-`Auth` (see below). For P-256, a public key is `Format` unless it is a point on the curve other than
+`Auth` (see below). For P-256, a private key that is not ECDSA P-256 in PKCS#8 DER is `Format`, and
+a public key is `Format` unless it is a point on the curve other than
 the identity, given as 65 bytes starting with `0x04` or as 33 bytes starting with `0x02`, `0x03` or
 `0x05`; and a signature is `Format` unless it is ASN.1 DER of two integers r and s, each from 1 to
 below the group order. Signing is RFC 6979 deterministic; the verifier also accepts randomized
@@ -1101,7 +1121,9 @@ algorithm names only.
 
 `hpke_kem_keypair_with` makes a key pair for the named KEM: for `Kem::XWing` a 32-byte private key
 and a 1216-byte public key, for `Kem::X25519` a 32-byte private key and a 32-byte public key. A
-named KEM that is read only is `Format`, and a failure of the random source is `RandomSource`.
+named KEM that is read only is `Format`, a failure of the random source is `RandomSource`, locked
+memory that cannot be had is `LockedMemory`, and a key pair without the sizes of the named KEM is
+`Hardening`, which no input causes.
 `hpke_kem_keypair` is `hpke_kem_keypair_with` with the default KEM. `hpke_seal_with` seals as
 `hpke_seal` does, with the named KEM and AEAD written into the header; after the checks of
 `info`, `aad` and the plaintext, a recipient public key that does not have the length of the
@@ -1227,7 +1249,8 @@ pub const MAX_DATA_BYTES: usize = 64 * 1024 * 1024;         // 0.9.0 — the sha
 its own cap with `random_bytes_with_limit(len, limit)` or `SecretBuf::random_with_limit(len, limit)`:
 `len` above `limit` is `Format`. The cap is per call, never a setting for the process. Memory that
 cannot be had is `Hardening` for `random_bytes` and *(0.10.0)* `LockedMemory` for
-`SecretBuf::random`, never a crash; a high `limit` is your choice, and a length the system
+`SecretBuf::random`, never a crash; a random source that does not answer is *(0.10.0)*
+`RandomSource` for both; a high `limit` is your choice, and a length the system
 promises but cannot back still fills the memory.
 
 ---
@@ -1327,7 +1350,7 @@ pub enum Error { Io(std::io::Error), Hardening(String), Format(String), Auth, Ke
 |---|---|
 | `Io` | file or directory: also a store that is already open through another handle, a lock file that is a symbolic link or not a regular file, and a store write whose file is replaced but whose directory could not be synced afterwards, so the change is in the file; *(0.9.0)* also a store file that `open_with_min_counter` with `min_counter` above 0 did not find |
 | `Hardening` | a protection step or the environment failed: process hardening, ordinary memory that cannot be reserved, Argon2 failing in `password::hash` other than in drawing the salt, and an internal step no input can cause — never a verdict on the data; treated fail-closed. *(0.9.0)* Also `password::derive_key` when the working memory for Argon2 cannot be had. *(0.9.0)* Also a `SecretStore` write refused because the store's counter is at its maximum: rotate the store. *(0.9.0)* Also `close_inherited_fds` while a `SecretStore` in the process holds its lock: call it before opening a store. *(0.10.0)* Locked memory and the random source have answers of their own, `LockedMemory` and `RandomSource` |
-| `LockedMemory` | *(0.10.0)* locked memory for a secret could not be had: its pages could not be mapped, fenced, locked or excluded from dumps, or it is too large to map; the usual cause is `RLIMIT_MEMLOCK` (see `SecretBuf`). The secret is not made — never a verdict on the data; treated fail-closed |
+| `LockedMemory` | *(0.10.0)* locked memory for a secret could not be had: its pages could not be mapped, fenced, locked or excluded from dumps, it is too large to map, or the page size could not be read; the usual cause is `RLIMIT_MEMLOCK` (see `SecretBuf`). The secret is not made — never a verdict on the data; treated fail-closed |
 | `RandomSource` | *(0.10.0)* the random source did not answer: a request to the operating system for random bytes failed, krypto's own or the one Argon2 makes for the salt of `password::hash`, or `close_inherited_fds` found the source closed, after which every request for random bytes answers `RandomSource`: call it before anything asks for random bytes. Never a verdict on the data; treated fail-closed |
 | `Format` | the input had the wrong shape. *(0.7.3)* Data that is not a krypto blob, a key of the wrong length or encoding, a signature of the wrong length, or a malformed PHC string, encoding or parameter, such as an empty `info`. *(0.9.0)* Not a krypto blob means shorter than its 4-byte magic, or not starting with `FAFN`. *(0.9.0)* An input over its size limit, a blob over its limit included. *(0.10.0)* Data that is not a krypto HPKE envelope: shorter than its 4-byte magic, or not starting with `FAFH`; an envelope over `MAX_HPKE_ENVELOPE_BYTES`; and at `hpke_open_with`, an envelope that names a KEM or AEAD krypto knows but not the named one. For a `SecretStore`: *(0.10.0)* at an open, a store path with no file name or one that does not end in its file name, and something other than a regular file at the store path, a socket included; not a store file, an unknown version, an invalid structure, or *(0.9.0)* another version than the open names, and a name that breaks the name rules at `get` or `delete` |
 | `Auth` | **wrong key, wrong password, or someone tampered** — *(0.7.3)* any change to a blob past its `FAFN` magic, a header cut short past the magic included *(0.9.0)*, that leaves the blob within its size limit *(0.9.0)*, and a key id in a `SecretStore` that does not match. *(0.9.0)* At the open of a v2 store file: the file is not what was written — cut short of its header, or the master key fits and something else was changed, added or removed. *(0.10.0)* Any change to an HPKE envelope past its `FAFH` magic — cut short of its header, its `enc` or its tag, a version or an algorithm id krypto does not know, or longer than the KEM its header names allows, included — that leaves it within `MAX_HPKE_ENVELOPE_BYTES`, except at `hpke_open_with` an id changed to another algorithm krypto knows; and the wrong private key |
@@ -1342,7 +1365,7 @@ limit. *(0.10.0)* So it is in an HPKE envelope, except an envelope made larger t
 `MAX_HPKE_ENVELOPE_BYTES` and, at `hpke_open_with`, an id changed to another algorithm krypto
 offers, which are `Format`. Outside
 these two, a writer of stored data can sometimes get another answer: `Format` for a store file with
-a changed magic or version byte, or cut to less than those five bytes, or replaced by something that is not a regular file, a v1 file cut short or
+a changed magic or version byte, or cut to less than those five bytes, or made larger than `MAX_STORE_BYTES`, or replaced by something that is not a regular file, a v1 file cut short or
 broken, or a PHC string changed until it no longer reads; `WrongKey` for a changed salt or
 `key_check` of a v2 file; `Io` for a store file made unreadable. A caller
 that stores krypto's data where others can write treats an unexpected `Format`, `WrongKey` or `Io`
@@ -1392,7 +1415,7 @@ How the Rust forms read in Python:
 |---|---|
 | `krypto::seal`, `krypto::sign::ed25519_sign`, … | `krypto_py.seal`, `krypto_py.sign.ed25519_sign`, … — the modules `sign`, `exchange`, `hpke`, `password`, `hex`, `base64`, `harden` and `error` too |
 | `&[u8]`, `Vec<u8>`, `[u8; N]` | `bytes`; a wrong length for `[u8; N]` is `FormatError` |
-| `&str`, `String` | `str` |
+| `&str`, `String` | `str`; a `str` with no UTF-8 form (a lone surrogate) is Python's `UnicodeEncodeError`, raised before krypto runs |
 | `impl AsRef<Path>` | `str` or a path object |
 | `usize`, `u8`, `u64` | `int`; a negative number, or one too large for the Rust type, is Python's `OverflowError`, raised before krypto runs |
 | A function on a type without `self`: `SecretBuf::from_vec`, `MasterKey::from_bytes`, `SecretStore::open`, … | A static method on the class: `SecretBuf.from_vec(…)`, `MasterKey.from_bytes(…)`, `SecretStore.open(…)`, … |
@@ -1413,7 +1436,7 @@ How the Rust forms read in Python:
 |---|---|---|
 | `SecretBuf`, `SecretString`, `MasterKey`, `DerivedKey`, and in a `SecretStore` the keys and the plaintext it returns | In locked memory, kept out of core dumps on Linux, guard pages, wiped on drop; a store's names and sealed blobs are in ordinary memory | The same: the objects hold Rust memory |
 | What goes in | Moved in, or zeroized by `from_vec`; *(0.10.0)* or written by `fill_with` and `fill_with_limit` straight into locked memory | Copied in. The `bytes` or `str` passed stays as Python keeps it, neither locked nor wiped; a `bytearray` given to `SecretBuf.from_vec` is zeroed, also when the call fails. *(0.10.0)* `SecretBuf.from_vec` and `SecretString.from_string` compare the length (of a `str`, in UTF-8 bytes) with `MAX_DATA_BYTES` before krypto copies anything; over it is `FormatError`. For a `str` with characters outside ASCII the interpreter first makes the UTF-8 form, inside the `str` object, to give that length. *(0.10.0)* `SecretBuf.fill_with` and `fill_with_limit` have the same names as in Rust, not the same protection: the buffer `fill` writes into is a `bytearray` in ordinary memory; what it holds when `fill` returns is copied into locked memory, by way of one more copy in ordinary memory that krypto wipes, and the `bytearray` is then overwritten with zeros, also when `fill` raises or changed its length. So in Python they protect no more than `SecretBuf.from_vec` with a `bytearray` does. The overwrite covers the `bytearray` as it is when `fill` is done. If `fill` changed its size, the interpreter may have moved or cut its storage, and what it left behind there krypto cannot reach: one more reason the protection in Python is not that of the library |
-| What comes out | Seen inside the closure, in locked memory | `expose` and `expose_str` hand `f` a Python copy, neither locked nor wiped. `open` and `get` return a `SecretBuf`, so plaintext stays locked until exposed. *(0.10.0)* When Python has no memory for the `bytes` or `str` of the answer, `SecretBuf.expose` and `SecretString.expose_str` (before `f` is called), `seal`, `seal_with_aad`, `reseal`, `reseal_with_aad`, `random_bytes`, `random_bytes_with_limit`, `hpke.hpke_seal`, `hpke.hpke_seal_with`, `hpke.hpke_upgrade`, `hex.encode`, `hex.decode`, `base64.encode`, `base64.encode_nopad`, `base64.decode` and `base64.decode_nopad` raise Python's own exception, `MemoryError` |
+| What comes out | Seen inside the closure, in locked memory | `expose` and `expose_str` hand `f` a Python copy, neither locked nor wiped. `open` and `get` return a `SecretBuf`, so plaintext stays locked until exposed. *(0.10.0)* When Python has no memory for the `bytes` or `str` of the answer, `SecretBuf.expose` and `SecretString.expose_str` (before `f` is called), `seal`, `seal_with_aad`, `reseal`, `reseal_with_aad`, `random_bytes`, `random_bytes_with_limit`, `hpke.hpke_seal`, `hpke.hpke_seal_with`, `hpke.hpke_upgrade`, `hex.encode`, `hex.decode`, `base64.encode`, `base64.encode_nopad`, `base64.decode` and `base64.decode_nopad` raise Python's own exception, `MemoryError`. The other answers in `bytes` are small (a key id, a MAC, a hash, a public key, a signature); when Python has no memory even for one, the call raises `pyo3_runtime.PanicException` |
 | Locked memory | Counted against `RLIMIT_MEMLOCK` of the process | The same, in the Python process |
 | `fork` | The child's copies of locked pages are not locked | The same |
 | `harden` | Applies to the process | Applies to the Python process; `close_inherited_fds` closes the interpreter's own descriptors too |

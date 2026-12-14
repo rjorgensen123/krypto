@@ -121,7 +121,7 @@ fn ed25519_signing_key(seed: &SecretBuf) -> Result<ed25519_dalek::SigningKey, Er
 /// overwritten after it (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error> {
     let seed = SecretBuf::random(ED25519_SEED_LEN)?;
@@ -140,7 +140,7 @@ pub fn ed25519_keypair() -> Result<(SecretBuf, [u8; ED25519_PUBLIC_LEN]), Error>
 /// failure (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ed25519_public(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Error> {
     let res = ed25519_public_key(seed);
@@ -169,7 +169,7 @@ fn ed25519_public_key(seed: &SecretBuf) -> Result<[u8; ED25519_PUBLIC_LEN], Erro
 /// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ed25519_sign(seed: &SecretBuf, message: &[u8]) -> Result<[u8; ED25519_SIG_LEN], Error> {
     check_data_len("message", message.len())?;
@@ -227,7 +227,7 @@ fn ed25519_signature(signature: &[u8]) -> Result<ed25519_dalek::Signature, Error
 /// refused before anything else (0.9.0).
 #[deprecated(
     since = "0.10.0",
-    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
     check_data_len("message", message.len())?;
@@ -261,7 +261,7 @@ pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> Result
 /// refused before anything else (0.9.0).
 #[deprecated(
     since = "0.10.0",
-    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ed25519_verify_relaxed(
     public: &[u8],
@@ -320,7 +320,7 @@ fn p256_signing_key(pkcs8: &SecretBuf) -> Result<p256::ecdsa::SigningKey, Error>
 /// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ecdsa_p256_keypair() -> Result<(SecretBuf, Vec<u8>), Error> {
     let res = new_p256_keypair();
@@ -375,7 +375,7 @@ fn ecdsa_public_from_key(key: &p256::ecdsa::SigningKey) -> Vec<u8> {
 /// that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ecdsa_p256_public(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
     let res = p256_public_key(pkcs8);
@@ -406,7 +406,7 @@ fn p256_public_key(pkcs8: &SecretBuf) -> Result<Vec<u8>, Error> {
 /// (0.10.0); that is a measure, not a guarantee.
 #[deprecated(
     since = "0.10.0",
-    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ecdsa_p256_sign(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
     check_data_len("message", message.len())?;
@@ -445,7 +445,7 @@ fn p256_signature(pkcs8: &SecretBuf, message: &[u8]) -> Result<Vec<u8>, Error> {
 /// that order, before the key or the signature is parsed (0.9.0).
 #[deprecated(
     since = "0.10.0",
-    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function."
+    note = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version."
 )]
 pub fn ecdsa_p256_verify(public_sec1: &[u8], message: &[u8], sig_der: &[u8]) -> Result<(), Error> {
     use p256::ecdsa::signature::Verifier;

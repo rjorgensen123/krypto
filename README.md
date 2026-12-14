@@ -71,7 +71,10 @@ variant of their own, is free to build it.
 
 **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a quantum
 computer. They work as before in this version and are marked as deprecated: a program that uses
-them gets a warning when it is built. A later version of krypto removes them. Move to the hybrid
+them gets a warning when it is built. They are not removed at once: the removal comes some time in
+2027. At least two versions before the version that removes them, krypto adds a countdown that
+names that version: in the deprecation note, in the documents and in the CHANGELOG.
+Move to the hybrid
 signature, ML-DSA-65 with Ed25519 (`sign::mldsa65_ed25519_*`): make a new key pair, hand out the
 new public key, and sign with it. A program that does not move stays on the version of krypto it
 has.

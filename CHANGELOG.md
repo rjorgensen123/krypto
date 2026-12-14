@@ -4,7 +4,23 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.0]
+## [0.10.0] — 2026-12-14
+
+*krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries
+here. Against 0.9.1: HPKE (RFC 9180) comes in, an envelope sealed to a public key in krypto's own
+format, with the X-Wing post-quantum hybrid as the KEM for a new key pair, an upgrade for older
+envelopes, and operations that name the algorithm. A hybrid signature comes in for new use,
+ML-DSA-65 with Ed25519 after RFC 10073, and ML-DSA-65 alone for the key of an X.509 certificate;
+Ed25519 and ECDSA P-256, used alone, are marked as deprecated and work as before: they are not
+removed at once but some time in 2027, and at least two versions before the removal krypto adds a
+countdown that names the version. A secret can be made in place in locked memory
+(`SecretBuf::fill_with`), locked memory that cannot be had and a random source that does not answer
+have error classes of their own, and the stack is overwritten after more of the operations that use
+a private key. The threat model names the quantum adversary. Since 0.10.0-rc4, `MasterKey::key_id`
+wipes the HMAC behind the id, `krypto-cli inspect` reads the structure before it names a private
+key, CI runs the Python binding on Python 3.12, and a test opens an X-Wing envelope sealed by other
+code. The entries marked ⚠ say what can break a user; where an entry of a candidate differs from a
+later one, the later one holds.*
 
 ### Changed — `docs/Reviews.md` lists two reviews of 0.10.0-rc4 *(2026-12-13)*
 
@@ -48,6 +64,20 @@ name replay, `fork` and the point forms `ecdsa_p256_verify` takes. No code is ch
 
 The module comments of `exchange` and `hex` and one test comment said how a consumer of krypto is
 built; those clauses are gone. Two HPKE tests use a neutral `info` string. No code is changed.
+
+### Changed — the documents after a check against the code, both ways *(2026-12-14)*
+
+`docs/API.md` was read against the code in both directions: two sentences are corrected, and it
+names more of what a call can answer (`LockedMemory`, `RandomSource`, `Hardening`) and of what
+holds in Python. The row for 0.10.0 in `docs/Usage.md` is complete, and `SECURITY.md` and
+`spec/README.md` name HPKE and the new signatures.
+
+### Changed — Ed25519 and ECDSA P-256: removed some time in 2027, with a countdown at least two versions ahead *(2026-12-14)*
+
+Ed25519 and ECDSA P-256, used alone, are not removed at once: the removal comes some time in
+2027. At least two versions before the version that removes them, krypto adds a countdown that
+names that version: in the deprecation note, in the documents and here. The specification, the
+documents and the deprecation notes now say so.
 
 ## [0.10.0-rc4] — 2026-12-09
 

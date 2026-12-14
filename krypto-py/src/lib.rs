@@ -954,7 +954,7 @@ fn keypair<'py>(
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -965,7 +965,7 @@ fn ed25519_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, PyBy
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -976,7 +976,7 @@ fn ed25519_public<'py>(py: Python<'py>, seed: &SecretBuf) -> PyResult<Bound<'py,
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -991,7 +991,7 @@ fn ed25519_sign<'py>(
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -1001,7 +1001,7 @@ fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> PyResult<(
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "Ed25519 used alone is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -1011,7 +1011,7 @@ fn ed25519_verify_relaxed(public: &[u8], message: &[u8], signature: &[u8]) -> Py
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -1024,7 +1024,7 @@ fn ecdsa_p256_keypair<'py>(py: Python<'py>) -> PyResult<(SecretBuf, Bound<'py, P
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -1035,7 +1035,7 @@ fn ecdsa_p256_public<'py>(py: Python<'py>, pkcs8: &SecretBuf) -> PyResult<Bound<
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)
@@ -1052,7 +1052,7 @@ fn ecdsa_p256_sign<'py>(
 
 #[pyfunction]
 #[pyo3(warn(
-    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. A later version of krypto removes this function.",
+    message = "ECDSA P-256 is on the way out: it does not hold against a quantum computer. Use the hybrid signature, `mldsa65_ed25519_*`. krypto removes this function some time in 2027, not at once; at least two versions before the version that removes it, this note will name that version.",
     category = PyDeprecationWarning
 ))]
 #[allow(deprecated)] // the schemes on the way out, offered for now as krypto does (0.10.0)

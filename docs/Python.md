@@ -357,8 +357,11 @@ not hold `AuthError`. The same thread stack note holds; when to use it rather th
 
 *(0.10.0)* **Ed25519 and ECDSA P-256, used alone, are on the way out.** Neither holds against a
 quantum computer. They work as before in this version, and each call of one of their nine
-functions in `sign` gives a `DeprecationWarning` with the same note as in Rust; a later version
-of krypto removes them. Python shows the warning by default only when the call is in `__main__`;
+functions in `sign` gives a `DeprecationWarning` with the same note as in Rust. They are not
+removed at once: the removal comes some time in 2027. At least two versions before the version that
+removes them, krypto adds a countdown that names that version: in the deprecation note, in the
+documents and in the CHANGELOG. Python shows the warning by default only when the call is in
+`__main__`;
 `python -W default::DeprecationWarning`, or pytest, shows it wherever the call is. Move to the
 hybrid: a new key pair, the new public key handed out, and signatures made with it
 ([Moving to the hybrid](Usage.md#signing-and-verifying)).
@@ -422,8 +425,8 @@ names allows, too. Data that is not an envelope at all (shorter than 4 bytes, or
 `FAFH`) raises `FormatError`, and so does an envelope over `hpke.MAX_HPKE_ENVELOPE_BYTES`, the size
 limit of every envelope.
 
-A new key pair is for X-Wing, the newest KEM; an upgrade seals an envelope again to such a key.
-Continuing the first example:
+*(0.10.0)* A new key pair is for X-Wing, the newest KEM; an upgrade seals an envelope again to such
+a key. Continuing the first example:
 
 ```python
 new_priv, new_pub = hpke.hpke_kem_keypair()       # X-Wing
@@ -431,9 +434,9 @@ upgraded = hpke.hpke_upgrade(recipient_priv, new_pub, b"my-app/envelope/v1", b"a
 pt = hpke.hpke_open(new_priv, b"my-app/envelope/v1", b"aad", upgraded)
 ```
 
-To hold to one algorithm, name it; `hpke_open_with` raises `FormatError` for an envelope that
-names another algorithm krypto knows, and `AuthError` for one with an id krypto does not know, as
-`hpke_open` does. Again continuing the first example:
+*(0.10.0)* To hold to one algorithm, name it; `hpke_open_with` raises `FormatError` for an envelope
+that names another algorithm krypto knows, and `AuthError` for one with an id krypto does not know,
+as `hpke_open` does. Again continuing the first example:
 
 ```python
 info = b"my-app/envelope/v1"

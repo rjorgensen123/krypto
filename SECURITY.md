@@ -108,6 +108,8 @@ What is in scope here is how the crate uses them:
 - the sealed blob format and what it authenticates
 - the store file format and what it authenticates: the whole file in version 2, with the key
   check, the container MAC and the write counter
+- the HPKE envelope format and what it authenticates
+- the hybrid signature, ML-DSA-65 with Ed25519, and ML-DSA-65 alone
 - how secrets are held in memory, and whether they are wiped when they should be
 - the process hardening calls and their failure behaviour
 - `krypto-cli`: how key material enters and leaves the process

@@ -11,8 +11,8 @@ to the others here and to public sources, which each one lists under References.
 
 Read **SPEC-krypto** first. It gives the purpose, the principles, the structure and the words
 the other documents share. Then read **THREAT-MODEL** to judge what krypto protects, against
-whom and under which conditions; **SPEC-blob** and **SPEC-secretstore**, with **SPEC-keys**,
-to understand a stored format; and **SPEC-answers** to know what an answer means.
+whom and under which conditions; **SPEC-blob**, **SPEC-secretstore** and **SPEC-hpke**, with
+**SPEC-keys**, to understand a stored format; and **SPEC-answers** to know what an answer means.
 
 ## The documents
 

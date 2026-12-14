@@ -1,6 +1,6 @@
 # SPEC-primitives — signatures, key agreement, hash, keyed hash, encodings and random bytes
 
-**Status:** draft · **Spec version:** 0.5 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature and ML-DSA-65 alone from krypto 0.10.0
+**Status:** draft · **Spec version:** 0.6 (2026-12-14) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; the hybrid signature and ML-DSA-65 alone from krypto 0.10.0
 
 This document specifies the parts of krypto that stand beside sealing and storing:
 signatures, key agreement, the hash, the keyed hash and constant-time comparison, the text
@@ -39,8 +39,10 @@ the caller says which one by the operation it calls.
 quantum computer (THREAT-MODEL §4.8), and a signature has to hold for as long as someone relies
 on it. They work as before for now, so that what is in use keeps working while its owner moves,
 and the library marks them as deprecated, so a program that uses them is warned when it is built.
-A later version of krypto takes them out, and a program that has not moved to the hybrid by
-then stays on the version of krypto it has. What is new is signed with the hybrid. Ed25519
+They are not removed at once: the removal comes some time in 2027. At least two versions before the
+version that removes them, krypto adds a countdown that names that version: in the deprecation
+note, in the documents and in the CHANGELOG. A program that has not moved to the hybrid by then
+stays on the version of krypto it has. What is new is signed with the hybrid. Ed25519
 itself stays in krypto, as one half of the hybrid.
 
 ### 2.1 The hybrid: ML-DSA-65 with Ed25519
@@ -313,3 +315,4 @@ Outside krypto:
 | 0.3 | 2026-12-06 | An old key vouching for a new hybrid key during the move to the hybrid; the rule against reusing key material kept apart from the move |
 | 0.4 | 2026-12-09 | Random bytes: protected memory that cannot be had is `LockedMemory`, and a source that does not give them is `RandomSource` |
 | 0.5 | 2026-12-09 | ML-DSA-65 alone, for the key of an X.509 certificate (section 2.3) |
+| 0.6 | 2026-12-14 | The removal of Ed25519 and ECDSA P-256, used alone: not at once but some time in 2027, with a countdown that names the version at least two versions before it |
