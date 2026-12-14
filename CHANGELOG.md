@@ -44,6 +44,11 @@ more than one thing is wrong at once. The documents say which Python calls keep 
 the binding is tested with Python 3.12, and how the X-Wing envelope is checked; doc comments
 name replay, `fork` and the point forms `ecdsa_p256_verify` takes. No code is changed.
 
+### Changed — three comments no longer describe a consumer, and two tests use a neutral string *(2026-12-14)*
+
+The module comments of `exchange` and `hex` and one test comment said how a consumer of krypto is
+built; those clauses are gone. Two HPKE tests use a neutral `info` string. No code is changed.
+
 ## [0.10.0-rc4] — 2026-12-09
 
 *A fourth release candidate for 0.10.0. Against 0.10.0-rc3 it adds ML-DSA-65 alone, for the key of

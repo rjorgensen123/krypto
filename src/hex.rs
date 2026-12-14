@@ -5,7 +5,7 @@
 //! signed canonical byte forms and in fingerprint comparisons — two spellings
 //! of the same bytes must not be able to exist. `decode` therefore rejects
 //! uppercase instead of accepting it (fail-closed), and every consumer that
-//! used to carry its own hex helper can drop it (nettls had two).
+//! used to carry its own hex helper can drop it.
 
 use crate::error::Error;
 use crate::util::{check_data_len, MAX_DATA_BYTES};

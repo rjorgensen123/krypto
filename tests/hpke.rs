@@ -59,7 +59,7 @@ fn envelope_layout_for_both_kems() {
 #[test]
 fn hpke_seal_open_roundtrip() {
     let (recipient_secret, recipient_public) = x25519_keypair().unwrap();
-    let info = b"nettls/envelope/v1";
+    let info = b"example/envelope/v1";
     let aad = b"peer=node-2";
     let msg = b"meet me at the ring";
 
@@ -358,7 +358,7 @@ fn an_x_wing_key_with_a_non_contributory_x25519_part_is_auth() {
 fn hpke_xwing_roundtrip() {
     let (secret_key, public) = hpke_kem_keypair().unwrap();
     assert_eq!(public.len(), HPKE_XWING_PUBLIC_LEN);
-    let info = b"nettls/envelope/v1";
+    let info = b"example/envelope/v1";
     let aad = b"peer=node-2";
     let msg = b"post-quantum envelope";
 

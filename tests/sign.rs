@@ -328,7 +328,7 @@ fn ecdsa_p256_roundtrip_and_failures() {
     ));
 }
 
-/// The DER form must be what ring-based verifiers (nettls today) accept —
+/// The DER form must be what ring-based verifiers accept —
 /// structurally: a DER SEQUENCE of two INTEGERs.
 #[test]
 #[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
