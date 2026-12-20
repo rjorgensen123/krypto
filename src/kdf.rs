@@ -241,7 +241,8 @@ fn hmac_sha256_raw(key: &[u8; 32], data: &[u8]) -> Result<[u8; 32], Error> {
     Ok(arr)
 }
 
-/// A derived 256-bit working key (DEK). Used only by the AEAD layer.
+/// A derived 256-bit working key. The AEAD layer encrypts with it, and
+/// `hmac_sha256` keys its MAC with it.
 pub struct DerivedKey {
     key: SecretBuf,
 }

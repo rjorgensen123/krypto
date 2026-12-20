@@ -11,6 +11,14 @@ Every notable change to this crate is recorded here. The format follows
 A code and security review by Mistral Vibe (mistral-5-0-flash), and its review of how Argon2's
 working memory is handled, both made on 0.10.0 on 2026-12-17, are added to the list of reviews.
 
+### Changed — sentences in the documents made more exact *(2026-12-20)*
+
+README and the crate documentation say «no algorithm of our own», and that krypto follows a
+published standard where it puts algorithms together. README and `docs/Home.md` say that the
+specification is ongoing work; the documents say that testing moved from Python 3.11 to 3.12 on
+2026-12-13, and that a rollback anchor must be kept where whoever can write the store file cannot
+write it. A comment on `DerivedKey` is corrected. No code changed.
+
 ## [0.10.0] — 2026-12-14
 
 *krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries

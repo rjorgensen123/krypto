@@ -359,7 +359,9 @@ let store = SecretStore::open_with_min_counter("/data/secrets", &master, min_cou
 
 The anchored open compares only the counter, so your check of `key_id()` is what tells you the file
 is your store's: without it, another store's file under the same master key opens and passes, and
-so does a copy from before a rotation to the same master key.
+so does a copy from before a rotation to the same master key. The anchor is only as good as its
+protection: keep it where whoever can write the store file cannot write it too. Someone who can
+replace both can put back an older file and lower the anchor with it.
 
 `open_with_min_counter` names version 2: a v1 file is `Format`, whatever the anchor. A missing
 file is not a rollback: with an anchor above 0 the open creates nothing and fails with `Io`, saying

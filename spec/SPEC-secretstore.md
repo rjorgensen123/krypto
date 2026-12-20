@@ -1,6 +1,6 @@
 # SPEC-secretstore — the on-disk format of `SecretStore`
 
-**Status:** draft · **Spec version:** 2.1 (2026-12-09) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
+**Status:** draft · **Spec version:** 2.2 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
 
 This document specifies the on-disk format of krypto's `SecretStore` — file format
 versions 1 and 2 — and the rules for reading, writing, upgrading and rotating store
@@ -188,9 +188,12 @@ cannot be trusted is never compared. Without an anchor no such comparison is mad
 version 2, `key_check` and `container_mac` are always verified.
 
 Keeping an anchor is the caller's choice. A caller that keeps none trusts that the file
-is not replaced by an earlier copy. A rotation starts a new generation with `counter`
-at 0, and upgrade starts version 2 at 0; a caller that keeps an anchor starts it again
-from there. krypto does what it is told and keeps no record of its own.
+is not replaced by an earlier copy. The anchor is only as good as its protection: keep
+it where whoever can write the store file cannot write it too. Someone who can replace
+both can put back an older file and lower the anchor with it. A rotation starts a new
+generation with `counter` at 0, and upgrade starts version 2 at 0; a caller that keeps
+an anchor starts it again from there. krypto does what it is told and keeps no record
+of its own.
 
 A missing file is not a rollback, and there are two cases. A file that has not been
 created yet: without an anchor, or with an anchor of 0, it is created as an empty store.
@@ -241,3 +244,4 @@ Outside krypto:
 | 1.0 | 2026-11-16 | First version: file format versions 1 and 2 |
 | 2.0 | 2026-11-17 | The order of the checks at open and the answer each gives, with the key check and the MAC before the structure and a separate answer for a master key that does not fit; an open that names a version; a missing file as a file error; a counter that never wraps; what `key_id` is and that it can be read; what a caller can rely on; References |
 | 2.1 | 2026-12-09 | A path with no file name, a path that does not end in its file name, and a path at which something other than a regular file is found are `Format` before anything is made |
+| 2.2 | 2026-12-20 | Section 7 says that the caller's anchor must be kept where whoever can write the store file cannot write it too |

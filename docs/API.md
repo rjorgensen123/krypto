@@ -603,7 +603,9 @@ does.
 
 *(0.9.0)* `version()`, `counter()` and `key_id()` are there for an anchor of your own: after each write,
 keep the store's `key_id` and `counter` outside the file; when you open it, pass that counter as
-`min_counter` and check that `key_id()` is the one you kept. A rotation starts a new generation,
+`min_counter` and check that `key_id()` is the one you kept. The anchor is only as good as its
+protection: keep it where whoever can write the store file cannot write it too. Someone who can
+replace both can put back an older file and lower the anchor with it. A rotation starts a new generation,
 with a new `key_id` and the counter at 0, and an upgrade starts version 2 at counter 0; start your
 anchor again from there. A caller that names version 2 and does this knows that the file is a
 state of that store that it wrote itself, and no older than the counter it kept. The anchored open

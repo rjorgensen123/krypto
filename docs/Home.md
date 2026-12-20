@@ -63,7 +63,8 @@ same names, running the same Rust code inside, so what one seals, the other open
 **[from Python](Python.md)** the same with Python code. **[API](API.md)** is the reference over
 every type and function, for both. The design has its own specification in
 [`spec/`](../spec/README.md): what krypto is and why it is built as it is, the threat model, and
-the stored formats.
+the stored formats. Writing it is ongoing work, and its files are drafts: the aim is a described
+framework that makes the code easier to check against over time.
 
 ## What it does not do
 

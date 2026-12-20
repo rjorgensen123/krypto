@@ -9,7 +9,10 @@ inside it — so what one seals, the other opens.
 pip install krypto-py
 ```
 
-It needs Python 3.11 or newer, and is tested with 3.12. Wheels are built
+It needs Python 3.11 or newer, and is tested with 3.12. Until 2026-12-13 we
+tested with Python 3.11; from that day we test with Python 3.12. We keep to a
+recent Python on purpose, and do not hold on to an older one for backward
+compatibility. Wheels are built
 for Linux on x86_64 with glibc 2.34 or newer; elsewhere pip builds from source,
 which needs Rust.
 

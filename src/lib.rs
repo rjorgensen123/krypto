@@ -2,7 +2,9 @@
 //! # krypto
 //!
 //! Secure handling of secrets in memory and at rest. A thin, opinionated
-//! wrapper around established primitives — no cryptography of our own.
+//! wrapper around established primitives — no algorithm of our own: every
+//! algorithm comes from a library, and where krypto puts them together it
+//! follows a published standard.
 //!
 //! Built for a set of programs in Rust and Python that had to agree on one way
 //! of doing this. That is why the crate has a canon rather than options: hex

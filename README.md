@@ -19,8 +19,9 @@ argon2id password hashing/derivation, signatures
 certificate; Ed25519 alone and ECDSA P-256 — ring-compatible —
 are [on the way out](#ed25519-and-ecdsa-p-256-are-on-the-way-out-from-0100)), X25519 key agreement, HPKE (RFC 9180) base-mode
 envelopes to a public key (the recipient stores the private key alone), canonical hex/base64/SHA-256/`ct_eq`
-utilities and process hardening. A thin, opinionated wrapper around established primitives — **no cryptography of our
-own is implemented**.
+utilities and process hardening. A thin, opinionated wrapper around established primitives — **no algorithm of our own**:
+every algorithm comes from a library others use and examine, and where krypto puts them together (HPKE, the hybrid
+signature) it follows a published standard.
 
 - **Type:** Rust crate (library), and the same API as a Python package, `krypto-py`, imported as
   `krypto_py` (from 0.8.0)
@@ -41,7 +42,9 @@ own is implemented**.
   [`docs/Reviews.md`](docs/Reviews.md) · how the code is laid out and the rules a change follows
   [`DEVELOPMENT.md`](DEVELOPMENT.md)
 - **Specification:** [`spec/`](spec/README.md) — what krypto is and why it is built as it is, the
-  threat model, and its stored formats, written to be read without the code
+  threat model, and its stored formats, written to be read without the code. Writing it is ongoing
+  work, and its files are drafts: the aim is a described framework that makes the code easier to
+  check against over time
 - **Changes:** [`CHANGELOG.md`](CHANGELOG.md) · **Version:** see [`VERSION`](VERSION)
   (kept in lockstep with `Cargo.toml` by `tests/version.rs`)
 
@@ -61,7 +64,9 @@ The curiosity behind it comes from work on data-plane confidentiality — see
 
 We support what we build and test ourselves, and nothing more: Linux on x86_64. CI
 runs there, and the `krypto-py` wheels on PyPI are built for it: glibc 2.34 or newer,
-and Python 3.11 or newer (abi3); we test with Python 3.12. A newer Python installs the
+and Python 3.11 or newer (abi3); we test with Python 3.12. Until 2026-12-13 we tested
+with Python 3.11; from that day we test with Python 3.12. We keep to a recent Python on
+purpose, and do not hold on to an older one for backward compatibility. A newer Python installs the
 same wheel, but we do not vouch for it until we have tested it. Anywhere else, `pip`
 builds `krypto-py` from source, which needs a Rust toolchain. It may well work, but
 we do not vouch for it. The code is open, so anyone who needs another platform, or a
