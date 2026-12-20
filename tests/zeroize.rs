@@ -8,8 +8,11 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU8, Ordering};
 
+#[cfg(feature = "crypto")]
 use krypto::password::{self, Preset};
-use krypto::{Error, SecretBuf, SecretString, MAX_DATA_BYTES};
+#[cfg(feature = "crypto")]
+use krypto::SecretString;
+use krypto::{Error, SecretBuf, MAX_DATA_BYTES};
 
 /// A size no other allocation in this binary has: the source `from_vec` takes.
 const TAKEN: usize = 4099;
@@ -76,6 +79,7 @@ fn from_vec_wipes_the_source_it_refuses() {
     assert_eq!(REFUSED_SEEN.load(Ordering::SeqCst), ALL_ZERO);
 }
 
+#[cfg(feature = "crypto")]
 #[test]
 fn derive_key_wipes_the_working_memory() {
     let pw = SecretString::from_string("example-password".to_string()).unwrap();

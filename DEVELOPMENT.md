@@ -89,6 +89,11 @@ with two marked exceptions.
 `deny.toml`: advisories, licenses, banned crates and sources. The Python packages CI needs are
 pinned in `krypto-py/requirements-ci.txt`.
 
+**The feature `crypto`** is on by default and holds the cryptography: `kdf`, `aead`, `store`,
+`password`, `sign`, `exchange`, `hpke` and `sha256`, with every dependency they need. The rest is
+always built, needs only `libc`, `zeroize`, `getrandom` and `subtle`, and builds without that part.
+CI builds and tests both forms.
+
 ## Language, changelog and commits
 
 - Everything in the repository is in English: code and names, comments, documentation,
@@ -118,6 +123,9 @@ pinned in `krypto-py/requirements-ci.txt`.
 - `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`,
   `cargo test --locked` and `cargo doc --locked --no-deps` with `RUSTDOCFLAGS="-D warnings"`. The
   tests hold secrets in locked memory; the README says what limit they need.
+- Without the feature `crypto`:
+  `cargo clippy --locked --no-default-features --all-targets -- -D warnings` and
+  `cargo test --locked --no-default-features --all-targets`.
 - The Python binding: `maturin develop --locked -m krypto-py/Cargo.toml`, then
   `pytest krypto-py/tests` and `cargo test --locked -p krypto-py`.
 - The tests that depend on the permissions of a directory, in `tests/store.rs`,

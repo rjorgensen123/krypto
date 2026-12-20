@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Tests for argon2id password hashing.
 
+#![cfg(feature = "crypto")]
+
 use argon2::password_hash::PasswordHasher;
 use argon2::{Algorithm, Argon2, AssociatedData, KeyId, Params, ParamsBuilder, Version};
 use krypto::password::{self, Preset, MAX_PASSWORD_BYTES, MAX_PHC_BYTES};

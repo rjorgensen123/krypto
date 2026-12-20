@@ -7,6 +7,8 @@
 //! descriptor above stderr, so it runs in a forked child, as in
 //! `tests/harden.rs`; where it refuses it closes nothing and runs in the test.
 
+#![cfg(feature = "crypto")]
+
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

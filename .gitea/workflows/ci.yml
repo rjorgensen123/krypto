@@ -45,6 +45,12 @@ jobs:
       - name: Test
         run: cargo test --locked --all-targets
 
+      - name: Clippy without the cryptography (warnings are errors)
+        run: cargo clippy --locked --no-default-features --all-targets -- -D warnings
+
+      - name: Test without the cryptography
+        run: cargo test --locked --no-default-features --all-targets
+
       - name: Docs (warnings are errors)
         env:
           RUSTDOCFLAGS: -D warnings

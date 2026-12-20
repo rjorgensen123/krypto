@@ -2,6 +2,8 @@
 //! Integration tests for the KDF layer: HMAC-SHA256 over a derived key,
 //! the shape an audit chain uses.
 
+#![cfg(feature = "crypto")]
+
 use krypto::{hmac_sha256, MasterKey};
 
 fn test_master(tag: &str) -> MasterKey {

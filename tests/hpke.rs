@@ -3,6 +3,8 @@
 //! envelope sealed by code that shares no cryptographic library with krypto.
 //! The published test vectors are checked in `src/hpke.rs`, at the inner steps.
 
+#![cfg(feature = "crypto")]
+
 use krypto::exchange::{x25519_keypair, X25519_KEY_LEN};
 use krypto::hpke::{
     hpke_kem_keypair, hpke_kem_keypair_with, hpke_kem_public, hpke_open, hpke_open_with, hpke_seal,

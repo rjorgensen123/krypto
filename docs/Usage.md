@@ -16,6 +16,17 @@ same sections with the Python code, and each section here links to it.
 krypto = "0.10"
 ```
 
+A program that only needs secrets held in locked memory, hardening, random bytes, the encodings and
+`ct_eq` can leave the cryptography out (from 0.10.1):
+
+```toml
+[dependencies]
+krypto = { version = "0.10.1", default-features = false }
+```
+
+That leaves out the default feature `crypto`, and with it all but a handful of krypto's
+dependencies; [`docs/API.md`](API.md) says what needs the feature.
+
 And first of all in `main`, before anything else:
 
 ```rust

@@ -21,32 +21,59 @@ publish = ["crates-io"]
 [workspace]
 members = ["krypto-py"]
 
+# `crypto` holds the cryptography: `kdf`, `aead`, `store`, `password`, `sign`,
+# `exchange`, `hpke` and `sha256`, with every dependency they need. Without it
+# the crate is the part that holds secrets: locked memory, hardening, random
+# bytes, the encodings and `ct_eq`.
+[features]
+default = ["crypto"]
+crypto = [
+    "dep:aegis",
+    "dep:chacha20poly1305",
+    "dep:aes-gcm",
+    "dep:hkdf",
+    "dep:hmac",
+    "dep:sha2",
+    "dep:argon2",
+    "dep:ed25519-dalek",
+    "dep:p256",
+    "dep:ml-dsa",
+    "dep:x25519-dalek",
+    "dep:x-wing",
+]
+
+# The test tool uses the cryptography, so it is built only with `crypto`.
+[[bin]]
+name = "krypto-cli"
+path = "src/bin/krypto-cli/main.rs"
+required-features = ["crypto"]
+
 [dependencies]
 libc = "0.2"
 zeroize = "1"
 getrandom = "0.4"
-aegis = "0.9.20"
+aegis = { version = "0.9.20", optional = true }
 # `zeroize` makes these dependencies wipe the keys and state their own types
 # hold when they are dropped (0.8.2). argon2 wipes its initial and final hash
 # with it, not its working memory. `password::derive_key` gives argon2 working
 # memory that krypto holds and wipes itself (0.9.0). hkdf has no such feature;
 # the HMAC state it holds is wiped through sha2's. aegis has none either.
-chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
-aes-gcm = { version = "0.11", features = ["zeroize"] }
-hkdf = "0.13"
-hmac = { version = "0.13", features = ["zeroize"] }
-sha2 = { version = "0.11", features = ["zeroize"] }
-argon2 = { version = "0.6", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11", features = ["zeroize"], optional = true }
+aes-gcm = { version = "0.11", features = ["zeroize"], optional = true }
+hkdf = { version = "0.13", optional = true }
+hmac = { version = "0.13", features = ["zeroize"], optional = true }
+sha2 = { version = "0.11", features = ["zeroize"], optional = true }
+argon2 = { version = "0.6", features = ["zeroize"], optional = true }
 subtle = "2"
-ed25519-dalek = "3"
-p256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+ed25519-dalek = { version = "3", optional = true }
+p256 = { version = "0.14", features = ["ecdsa", "pkcs8"], optional = true }
 # ML-DSA-65, alone and as the ML-DSA half of the hybrid signature. `rand_core`
 # gives the randomized signing that draws from krypto's own random source;
 # `zeroize` wipes the expanded signing key when it is dropped. The default
 # `getrandom` is left off.
-ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "rand_core", "zeroize"] }
-x25519-dalek = { version = "3", features = ["static_secrets"] }
-x-wing = { version = "0.1.1", features = ["zeroize"] }
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "rand_core", "zeroize"], optional = true }
+x25519-dalek = { version = "3", features = ["static_secrets"], optional = true }
+x-wing = { version = "0.1.1", features = ["zeroize"], optional = true }
 
 [dev-dependencies]
 # ML-DSA's own PKCS#8 encoder, for the test that compares the private key

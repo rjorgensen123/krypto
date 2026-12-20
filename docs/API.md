@@ -69,6 +69,14 @@ pub mod sign;
 That is the entire root surface. If something is listed here and not exported, this document is
 wrong.
 
+**Features *(0.10.1)*.** krypto has one Cargo feature, `crypto`, on by default. Without it
+(`default-features = false`) the crate is the part that holds secrets: at the root `VERSION`,
+`SecretBuf`, `SecretString`, `Error`, `harden_process`, `no_new_privs`, `close_inherited_fds`,
+`drop_filesystem`, `ct_eq`, `random_bytes`, `random_bytes_with_limit`, `MAX_DATA_BYTES` and
+`MAX_RANDOM_BYTES`, and the modules `error`, `harden`, `hex` and `base64`. Everything else in this
+document needs the feature. The test tool `krypto-cli` is built only with it, and `krypto-py`
+always has it. Without it `close_inherited_fds` has no store lock to look for.
+
 The size caps: `MAX_MASTER_KEY_BYTES` (4 KiB) and `MAX_STORE_BYTES` (16 MiB) *(0.5.0)*;
 `MAX_STORE_ENTRIES` (65 536) *(0.10.1)* for the number of entries in a store file;
 `MAX_DERIVE_INPUT_BYTES` (1 KiB) *(0.7.0)* for the `info` and `salt` of `derive`, *(0.8.2)* for

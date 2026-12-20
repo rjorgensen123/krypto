@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Integration tests for the AEAD/blob layer (seal/open + master key + HKDF).
 
+#![cfg(feature = "crypto")]
+
 use krypto::{
     blob_key_id, open, open_with_aad, reseal_with_aad, seal, seal_with_aad, Alg, Error, MasterKey,
     SecretBuf, MAX_AAD_BYTES,

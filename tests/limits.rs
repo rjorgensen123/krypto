@@ -6,26 +6,33 @@
 //! so `Format` is the limit's answer. The content and the secret types are in
 //! `tests/secret.rs`.
 
+#[cfg(feature = "crypto")]
 use krypto::hpke::{hpke_kem_keypair, hpke_seal, hpke_seal_with, Aead, Kem};
+#[cfg(feature = "crypto")]
 #[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair, ed25519_sign,
     ed25519_verify, ed25519_verify_relaxed, mldsa65_ed25519_keypair, mldsa65_ed25519_sign,
     mldsa65_ed25519_verify, mldsa65_keypair,
 };
+use krypto::{base64, hex, Error};
+#[cfg(feature = "crypto")]
 use krypto::{
-    base64, blob_key_id, hex, hmac_sha256, open, open_with_aad, reseal, reseal_with_aad, seal,
-    seal_with_aad, Alg, Error, MasterKey, SecretBuf, MAX_DATA_BYTES,
+    blob_key_id, hmac_sha256, open, open_with_aad, reseal, reseal_with_aad, seal, seal_with_aad,
+    Alg, MasterKey, SecretBuf, MAX_DATA_BYTES,
 };
 
 /// What a blob adds to its plaintext at most: the 54-byte header and the
 /// longest tag, 32 bytes.
+#[cfg(feature = "crypto")]
 const BLOB_OVERHEAD: usize = 54 + 32;
 
+#[cfg(feature = "crypto")]
 fn is_format<T>(r: Result<T, Error>) -> bool {
     matches!(r, Err(Error::Format(_)))
 }
 
+#[cfg(feature = "crypto")]
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }
@@ -33,6 +40,7 @@ fn text(bytes: &[u8]) -> &str {
 /// One buffer, built once, gives every input: a blob at and one byte over
 /// its limit, data one byte over `MAX_DATA_BYTES`, and the hex and base64 of
 /// one byte more than `MAX_DATA_BYTES`.
+#[cfg(feature = "crypto")]
 #[test]
 #[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 fn data_over_max_data_bytes_gives_format() {
@@ -204,6 +212,7 @@ fn a_result_that_cannot_be_reserved_gives_hardening() {
 /// what it already uses, so the 64 MiB of `Preset::Interactive` cannot be
 /// reserved.
 #[cfg(all(target_os = "linux", not(miri)))]
+#[cfg(feature = "crypto")]
 #[test]
 fn working_memory_that_cannot_be_reserved_gives_hardening() {
     use krypto::password::{self, Preset};
@@ -280,6 +289,7 @@ fn working_memory_that_cannot_be_reserved_gives_hardening() {
 /// under AddressSanitizer, whose `mlock` does nothing), an `mlock` of the
 /// child's own succeeds, and the test is skipped.
 #[cfg(all(target_os = "linux", not(miri)))]
+#[cfg(feature = "crypto")]
 #[test]
 fn locked_memory_that_cannot_be_had_gives_locked_memory() {
     // Built in the parent: the child only has to make the secrets.
@@ -359,6 +369,7 @@ fn locked_memory_that_cannot_be_had_gives_locked_memory() {
 /// that much, so it is made with the caller's own limit: 64 MiB of locked
 /// memory, the most any test holds. Without the check the first two calls
 /// would give a blob, and the last two an envelope.
+#[cfg(feature = "crypto")]
 #[test]
 fn a_plaintext_over_max_data_bytes_gives_format() {
     let master = MasterKey::from_bytes(SecretBuf::from_vec(vec![7u8; 32]).unwrap()).unwrap();

@@ -144,8 +144,11 @@ const _: () = {
     const fn send_sync<T: Send + Sync>() {}
     send_sync::<SecretBuf>();
     send_sync::<SecretString>();
+    #[cfg(feature = "crypto")]
     send_sync::<krypto::MasterKey>();
+    #[cfg(feature = "crypto")]
     send_sync::<krypto::DerivedKey>();
+    #[cfg(feature = "crypto")]
     send_sync::<krypto::SecretStore<'static>>();
 };
 

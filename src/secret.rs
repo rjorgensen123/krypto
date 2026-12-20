@@ -216,6 +216,7 @@ impl fmt::Display for SecretString {
 /// function the caller calls, not in the caller's own frame (0.8.2). It is a
 /// measure, not a guarantee: how deep a dependency goes, and where the
 /// compiler puts its state, depend on the compiler, the build and the platform.
+#[cfg(feature = "crypto")]
 #[inline(never)]
 pub(crate) fn scrub_stack<const N: usize>() {
     let mut area = [0u8; N];

@@ -2,14 +2,19 @@
 //! Error messages (0.8.0): each kind says what went wrong, and none carries
 //! key material or plaintext. `krypto-py` raises them with the same text.
 
-use krypto::{hpke, sign, Alg, Error, MasterKey, SecretBuf, SecretStore};
+use krypto::Error;
+#[cfg(feature = "crypto")]
+use krypto::{hpke, sign, Alg, MasterKey, SecretBuf, SecretStore};
 
+#[cfg(feature = "crypto")]
 const PLAINTEXT: &str = "plaintext that must never show";
 
+#[cfg(feature = "crypto")]
 fn master(byte: u8) -> MasterKey {
     MasterKey::from_bytes(SecretBuf::from_vec(vec![byte; 32]).unwrap()).unwrap()
 }
 
+#[cfg(feature = "crypto")]
 #[test]
 fn every_error_says_what_went_wrong_and_nothing_secret() {
     let m = master(0x5a);
@@ -137,6 +142,7 @@ fn every_error_says_what_went_wrong_and_nothing_secret() {
 
 /// `source()` from `std::error::Error` is the inner `io::Error` for `Io`, and
 /// `None` for every other class.
+#[cfg(feature = "crypto")]
 #[test]
 fn only_an_io_error_has_a_source() {
     use std::error::Error as _;

@@ -6,6 +6,8 @@
 //! so tries new inputs. A failure prints its seed, and
 //! `KRYPTO_MUTATION_SEED=<seed> cargo test --test mutation` repeats it exactly.
 
+#![cfg(feature = "crypto")]
+
 use std::io::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;

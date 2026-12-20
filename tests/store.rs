@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Integration tests for SecretStore.
 
+#![cfg(feature = "crypto")]
+
 use krypto::{Error, MasterKey, SecretBuf, SecretStore};
 
 fn master(tag: &str) -> MasterKey {

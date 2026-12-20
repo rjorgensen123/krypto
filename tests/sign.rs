@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Signature layer: official vectors + roundtrips + failure modes.
 
+#![cfg(feature = "crypto")]
+
 #[allow(deprecated)] // krypto tests the schemes on the way out while it offers them
 use krypto::sign::{
     ecdsa_p256_keypair, ecdsa_p256_public, ecdsa_p256_sign, ecdsa_p256_verify, ed25519_keypair,

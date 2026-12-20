@@ -83,10 +83,19 @@ pub fn no_new_privs() -> Result<(), Error> {
 /// on an older kernel the call fails — fail-closed, like everything in this
 /// module.
 pub fn close_inherited_fds() -> Result<(), Error> {
-    crate::store::with_no_lock_held(|| {
+    #[cfg(feature = "crypto")]
+    {
+        crate::store::with_no_lock_held(|| {
+            ffi::close_inherited_fds()?;
+            crate::util::probe_random_source_after_close()
+        })
+    }
+    // Without the `crypto` feature there is no store, so no lock to look for.
+    #[cfg(not(feature = "crypto"))]
+    {
         ffi::close_inherited_fds()?;
         crate::util::probe_random_source_after_close()
-    })
+    }
 }
 
 /// Make the filesystem disappear for this process: `chroot` into `dir` —

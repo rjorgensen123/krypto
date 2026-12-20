@@ -32,6 +32,13 @@ written. The size limit alone let a file carry more than a million empty entries
 memory of its own when the file is read. ⚠ A store with more entries than the limit no longer
 opens.
 
+### Added — the feature `crypto`: krypto without its cryptography *(2026-12-20)*
+
+krypto has one Cargo feature, `crypto`, on by default; nothing changes for a user who does not
+name it. With `default-features = false` the crate is the part that holds secrets: locked
+memory, hardening, random bytes, the encodings and `ct_eq`, built on five crates instead of 74.
+`docs/API.md` says what needs the feature.
+
 ## [0.10.0] — 2026-12-14
 
 *krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries

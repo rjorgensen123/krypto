@@ -32,6 +32,7 @@ pub(crate) fn check_data_len(what: &str, len: usize) -> Result<(), Error> {
 /// passwords (use [`crate::password`]).
 ///
 /// It has no size limit (0.9.0): it cannot fail and reserves no memory.
+#[cfg(feature = "crypto")]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
@@ -155,6 +156,7 @@ mod tests {
     use super::*;
 
     /// FIPS 180-4 known answers ("abc" and the empty string).
+    #[cfg(feature = "crypto")]
     #[test]
     fn sha256_known_answers() {
         assert_eq!(

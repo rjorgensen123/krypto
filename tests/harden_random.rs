@@ -18,6 +18,8 @@
 //! opened here would be inherited by every child. The tests run one at a
 //! time, so no child is forked while another test is inside krypto.
 
+#![cfg(feature = "crypto")]
+
 use std::io::Write;
 use std::os::unix::io::IntoRawFd;
 use std::path::{Path, PathBuf};

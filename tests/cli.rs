@@ -3,6 +3,8 @@
 //! with exit codes that tell the kinds of failure apart; inspect recognizes what
 //! it is given; and a wrong call is exit 2.
 
+#![cfg(feature = "crypto")]
+
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

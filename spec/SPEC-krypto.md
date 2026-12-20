@@ -1,6 +1,6 @@
 # SPEC-krypto — what krypto is, how it is built, and why
 
-**Status:** draft · **Spec version:** 0.4 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.5 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This is the top document of krypto's specification. It says what krypto is for, the
 principles it is built on, how its parts fit together, why the main choices were made, and how
@@ -150,6 +150,15 @@ password, and a secret agreed with a peer, are each taken as a master key the sa
 store does this for many named values in one file; in format version 2 it adds what a single
 blob cannot give, that the file as a whole is what was written, with a counter against older
 copies. The store is for secrets in a file; secrets in a database are sealed as blobs.
+
+**Two sizes.** A program that only needs to hold a secret can take krypto without its
+cryptography. What is always there is the operating-system layer, the secret types, hardening,
+the encodings, random bytes and the comparison in constant time; it rests on the kernel and a
+handful of small libraries. Keys, the blob, the store, passwords, signatures, key agreement, the
+envelope, the hash and the keyed hash are one part, taken by default and left out on purpose.
+The reason is what a program must build and keep watch on: the cryptography rests on some
+seventy more libraries, and a program that uses none of it does not have to carry them. The
+part that is always there builds and works without the other.
 
 **One layer steps outside the language's safety rules.** All of krypto's code that must step
 outside Rust's checked memory rules to talk to the kernel is in one layer; the rest is built
@@ -307,3 +316,4 @@ Outside krypto:
 | 0.2 | 2026-12-05 | How algorithms and versions change: read what the data says, write the newest by default, and keep reading what krypto has written; HPKE as the one format for a message sealed to a public key, and SPEC-hpke in the list of documents; signatures name no algorithm; how the HPKE envelope and the hybrid signature are checked |
 | 0.3 | 2026-12-06 | Closing inherited descriptors also needs glibc 2.34 |
 | 0.4 | 2026-12-13 | ML-DSA-65 alone and its published vectors, in how correctness is established and in the references; an X-Wing envelope sealed by code that shares no cryptographic library with krypto |
+| 0.5 | 2026-12-20 | Two sizes: krypto without its cryptography, for a program that only holds secrets, and the cryptography as one part taken by default |
