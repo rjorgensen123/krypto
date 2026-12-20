@@ -4,7 +4,11 @@ Every notable change to this crate is recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.10.1]
+## [0.10.1] — 2026-12-20
+
+*A store file holds at most 65 536 entries, and krypto can be taken without its cryptography,
+through the new default feature `crypto`. The lock file no longer holds yanked `serde` versions,
+and sentences in the documents are made more exact.*
 
 ### Changed — `docs/Reviews.md` lists two reviews of 0.10.0 *(2026-12-20)*
 

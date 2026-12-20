@@ -18,9 +18,9 @@ guarantee.
 pip install krypto-py
 ```
 
-It needs Python 3.11 or newer, and is tested with 3.12. *(0.8.2)* Until 2026-12-13 we tested
-with Python 3.11; from that day we test with Python 3.12. We keep to a recent Python on purpose,
-and do not hold on to an older one for backward compatibility. The module declares that
+It needs Python 3.11 or newer, and is tested with 3.12. Until 2026-12-13 we tested with Python
+3.11; from that day we test with Python 3.12. We keep to a recent Python on purpose, and do not
+hold on to an older one for backward compatibility. *(0.8.2)* The module declares that
 it needs the GIL (`gil_used = true`), because krypto-py is built and tested only with Python that
 has the GIL; it is not tested on a free-threaded Python. In most calls krypto's own code keeps
 the GIL while it runs, so other threads wait; a function you pass in, as to `expose` or

@@ -1,7 +1,7 @@
-# API — reference (v0.10.0)
+# API — reference (v0.10.1)
 
-**The version is a floor: v0.10.0 is the LOWEST krypto this contract describes.** Every krypto from
-0.10.0 onwards has what is written here. The number is raised only when the public surface itself
+**The version is a floor: v0.10.1 is the LOWEST krypto this contract describes.** Every krypto from
+0.10.1 onwards has what is written here. The number is raised only when the public surface itself
 changes — to the crate version at that moment. Each part also carries the version it applies from,
 as *(x.y.z)*, so a part can be added, changed or phased out on its own timeline.
 

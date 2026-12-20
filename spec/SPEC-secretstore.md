@@ -1,6 +1,6 @@
 # SPEC-secretstore — the on-disk format of `SecretStore`
 
-**Status:** draft · **Spec version:** 2.3 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
+**Status:** draft · **Spec version:** 2.3 (2026-12-20) · **Describes:** krypto 0.10.1 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
 
 This document specifies the on-disk format of krypto's `SecretStore` — file format
 versions 1 and 2 — and the rules for reading, writing, upgrading and rotating store
