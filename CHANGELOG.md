@@ -6,6 +6,11 @@ Every notable change to this crate is recorded here. The format follows
 
 ## [0.10.1]
 
+### Changed — `docs/Reviews.md` lists two reviews of 0.10.0 *(2026-12-20)*
+
+A code and security review by Mistral Vibe (mistral-5-0-flash), and its review of how Argon2's
+working memory is handled, both made on 0.10.0 on 2026-12-17, are added to the list of reviews.
+
 ## [0.10.0] — 2026-12-14
 
 *krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries

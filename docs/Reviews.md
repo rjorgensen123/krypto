@@ -19,6 +19,8 @@ krypto has been reviewed by AI models. These are not audits by a security firm.
 | 2026-12-07 | Gemini 4 Hydrogen | 0.10.0-rc4, before release | second opinion on the review above, read only |
 | 2026-12-11 | Gemini 4 Argon | 0.10.0-rc4 | code, spec and docs review, read only |
 | 2026-12-11 | Mistral Vibe with Opus 5.5 agents | 0.10.0-rc4 | code review, read only |
+| 2026-12-17 | Mistral Vibe, mistral-5-0-flash | 0.10.0 | code and security review |
+| 2026-12-17 | Mistral Vibe, mistral-5-0-flash | 0.10.0 | review of how Argon2's working memory is handled, with a proposal |
 
 Earlier versions were also reviewed by DeepSeek, Qwen, Gemini and Fable.
 
