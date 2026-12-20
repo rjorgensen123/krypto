@@ -19,6 +19,11 @@ specification is ongoing work; the documents say that testing moved from Python 
 2026-12-13, and that a rollback anchor must be kept where whoever can write the store file cannot
 write it. A comment on `DerivedKey` is corrected. No code changed.
 
+### Changed — the lock file no longer holds yanked `serde` versions *(2026-12-20)*
+
+`serde`, `serde_core` and `serde_derive` go from 1.0.229, which is yanked, to 1.0.230 in
+`Cargo.lock`. krypto does not build them in; nothing else in the lock file changed.
+
 ## [0.10.0] — 2026-12-14
 
 *krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries
