@@ -55,7 +55,7 @@ pub use harden::{close_inherited_fds, drop_filesystem, harden_process, no_new_pr
 // named in the contract but unreachable (`pub` in private modules).
 pub use kdf::{hmac_sha256, DerivedKey, MasterKey, MAX_DERIVE_INPUT_BYTES, MAX_MASTER_KEY_BYTES};
 pub use secret::{SecretBuf, SecretString};
-pub use store::{SecretStore, MAX_STORE_BYTES};
+pub use store::{SecretStore, MAX_STORE_BYTES, MAX_STORE_ENTRIES};
 // 0.5.0 (§8d.1): the utilities every consumer was rolling on its own.
 // 0.9.0: MAX_DATA_BYTES, the shared limit on an amount of data.
 pub use util::{

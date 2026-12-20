@@ -1,6 +1,6 @@
 # SPEC-secretstore — the on-disk format of `SecretStore`
 
-**Status:** draft · **Spec version:** 2.2 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
+**Status:** draft · **Spec version:** 2.3 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0; store files of version 1 remain readable
 
 This document specifies the on-disk format of krypto's `SecretStore` — file format
 versions 1 and 2 — and the rules for reading, writing, upgrading and rotating store
@@ -21,6 +21,7 @@ used, and everything it uses from outside krypto is listed under References.
   validated on both read and write. Names are not secret; they are listed by `list()`.
 - `MAX_STORE_BYTES` (16 MiB) caps the whole file, header included, on both read and
   write.
+- `MAX_STORE_ENTRIES` (65 536) caps the number of entries, on both read and write.
 - Each entry blob is sealed with a per-name key derived as
   `HKDF-SHA256(master, salt, info = "krypto/store/v1|" || name)`, and the blob carries
   the store's `key_id` in its header, which is the blob's AAD. This is identical in
@@ -119,7 +120,8 @@ Checks run in this order:
    - `container_mac` matches over `header[0..77]` followed by every byte after the
      header, otherwise `Auth`: the key fits, and the file is not what was written.
 6. Structure: all length arithmetic is checked (no panics on any input); invalid UTF-8
-   or illegal entry names → `Format`; duplicate names → `Format`.
+   or illegal entry names → `Format`; duplicate names → `Format`; more than
+   `MAX_STORE_ENTRIES` entries → `Format`, before the entry past the cap is read.
 
 Error classes:
 
@@ -245,3 +247,4 @@ Outside krypto:
 | 2.0 | 2026-11-17 | The order of the checks at open and the answer each gives, with the key check and the MAC before the structure and a separate answer for a master key that does not fit; an open that names a version; a missing file as a file error; a counter that never wraps; what `key_id` is and that it can be read; what a caller can rely on; References |
 | 2.1 | 2026-12-09 | A path with no file name, a path that does not end in its file name, and a path at which something other than a regular file is found are `Format` before anything is made |
 | 2.2 | 2026-12-20 | Section 7 says that the caller's anchor must be kept where whoever can write the store file cannot write it too |
+| 2.3 | 2026-12-20 | `MAX_STORE_ENTRIES` caps the number of entries in a store file, on both read and write; more entries at open are `Format` |

@@ -24,6 +24,14 @@ write it. A comment on `DerivedKey` is corrected. No code changed.
 `serde`, `serde_core` and `serde_derive` go from 1.0.229, which is yanked, to 1.0.230 in
 `Cargo.lock`. krypto does not build them in; nothing else in the lock file changed.
 
+### ⚠ Fixed — a store file holds at most 65 536 entries *(2026-12-20)*
+
+A store file with more than `MAX_STORE_ENTRIES` (65 536) entries is `Format` at `open`, and a
+`put` of a new name into a store that already holds that many is `Format` before anything is
+written. The size limit alone let a file carry more than a million empty entries, each taking
+memory of its own when the file is read. ⚠ A store with more entries than the limit no longer
+opens.
+
 ## [0.10.0] — 2026-12-14
 
 *krypto 0.10.0 takes in the four release candidates below, 0.10.0-rc1 to 0.10.0-rc4, and the entries

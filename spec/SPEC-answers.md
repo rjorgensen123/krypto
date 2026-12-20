@@ -1,6 +1,6 @@
 # SPEC-answers — the answers krypto gives, and the limits on what it takes
 
-**Status:** draft · **Spec version:** 0.7 (2026-12-13) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
+**Status:** draft · **Spec version:** 0.8 (2026-12-20) · **Describes:** krypto 0.10.0 · **Applies from:** krypto 0.9.0
 
 This document specifies how krypto answers: the rules every answer follows, the classes of
 failure and what each means, where the line between them runs for each format, and the limits
@@ -136,7 +136,8 @@ checked.
 | An HPKE envelope | at most 64 MiB plus 1147 bytes | The largest plaintext with the 11-byte header, the longest `enc` (X-Wing, 1120 bytes) and the 16-byte tag, so every envelope krypto seals opens |
 | `info` and `aad` for HPKE | at most 1024 bytes each; `info` never empty | The same as for a context and for blob associated data |
 | An X-Wing public key; an X-Wing private key | exactly 1216; exactly 32 bytes | The sizes the X-Wing draft gives; the public key's length is also what tells `hpke_seal` to use X-Wing |
-| A store file | at most 16 MiB, header included, read and written | A store holds small secrets; the limit keeps a bloated file from taking memory, and a write past it would make the file unreadable |
+| A store file | at most 16 MiB, header included, read and written | A store holds small secrets; no more than the limit is read from a file, and a write past it would make the file unreadable |
+| The entries in a store file | at most 65 536, read and written | Each entry takes memory of its own when the file is read, so the size limit alone does not bound it; a write past the limit would make the file unreadable |
 | A name in a store | 1 to 512 bytes of printable ASCII | Names are listed back out and may end in a log, where a control character could shift lines; an empty name cannot be looked up |
 | Random bytes in one call | at most 1 MiB, or the limit the caller states for that call | A large request could otherwise end the process for want of memory |
 | A password; a stored password hash | at most 1024; at most 512 bytes | |
@@ -182,3 +183,4 @@ Outside krypto: none.
 | 0.5 | 2026-12-09 | An HPKE envelope over the limit for the KEM its header names is `Auth`; an HPKE private key of the wrong length is `Format`; something other than a regular file at the store path, a socket included, is `Format`, refused before the lock file is made; locked memory that cannot be had is `LockedMemory`, and a random source that does not answer is `RandomSource`, two classes of their own beside `Hardening`, a salt Argon2 cannot draw included |
 | 0.6 | 2026-12-09 | The limits for ML-DSA-65 alone |
 | 0.7 | 2026-12-13 | What krypto answers when more than one thing is wrong at once |
+| 0.8 | 2026-12-20 | The entries in a store file are at most 65 536, read and written |

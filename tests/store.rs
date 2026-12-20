@@ -1800,3 +1800,78 @@ fn key_id_from_the_store_and_from_the_file_agree() {
     ));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A hand-made version 1 store file with `count` entries: names `0`, `1`, …
+/// in hex, each with an empty blob.
+fn v1_store_file_with_entries(count: usize) -> Vec<u8> {
+    let mut f = b"FST1".to_vec(); // magic
+    f.push(1); // version
+    f.extend_from_slice(&[0u8; 16]); // salt
+    f.extend_from_slice(&[0u8; 16]); // key_id
+    for i in 0..count {
+        let name = format!("{i:x}");
+        f.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        f.extend_from_slice(name.as_bytes());
+        f.extend_from_slice(&0u32.to_le_bytes()); // empty blob
+    }
+    f
+}
+
+/// A store file with exactly `MAX_STORE_ENTRIES` entries opens, and `list`
+/// gives every one (0.10.1).
+#[test]
+fn store_file_with_max_entries_opens() {
+    let mk = master("max-entries");
+    let dir = store_dir("max-entries");
+    let path = dir.join("store");
+    std::fs::write(&path, v1_store_file_with_entries(krypto::MAX_STORE_ENTRIES)).unwrap();
+    let s = SecretStore::open(&path, &mk).unwrap();
+    assert_eq!(s.list("").len(), krypto::MAX_STORE_ENTRIES);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A store file with one entry more than `MAX_STORE_ENTRIES` is `Format`
+/// (0.10.1).
+#[test]
+fn store_file_over_max_entries_is_format() {
+    let mk = master("over-entries");
+    let dir = store_dir("over-entries");
+    let path = dir.join("store");
+    std::fs::write(
+        &path,
+        v1_store_file_with_entries(krypto::MAX_STORE_ENTRIES + 1),
+    )
+    .unwrap();
+    match SecretStore::open(&path, &mk) {
+        Err(Error::Format(m)) => assert!(m.contains("more than"), "unexpected message: {m}"),
+        other => panic!("expected Format, got {:?}", other.map(|_| ())),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// On a store that holds `MAX_STORE_ENTRIES` entries, `put` of a new name is
+/// `Format` and leaves the file as it was; `put` on an existing name still
+/// works (0.10.1).
+#[test]
+fn put_of_a_new_name_past_max_entries_is_format() {
+    let mk = master("put-entries");
+    let dir = store_dir("put-entries");
+    let path = dir.join("store");
+    std::fs::write(&path, v1_store_file_with_entries(krypto::MAX_STORE_ENTRIES)).unwrap();
+    let mut s = SecretStore::open(&path, &mk).unwrap();
+    let before = std::fs::read(&path).unwrap();
+    let value = SecretBuf::from_vec(b"value".to_vec()).unwrap();
+    match s.put("new", &value) {
+        Err(Error::Format(m)) => assert!(m.contains("already holds"), "unexpected message: {m}"),
+        other => panic!("expected Format, got {other:?}"),
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "the file is unchanged"
+    );
+    s.put("0", &value).unwrap();
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -1384,6 +1384,7 @@ fn krypto_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MAX_MASTER_KEY_BYTES", krypto::MAX_MASTER_KEY_BYTES)?;
     m.add("MAX_DERIVE_INPUT_BYTES", krypto::MAX_DERIVE_INPUT_BYTES)?;
     m.add("MAX_STORE_BYTES", krypto::MAX_STORE_BYTES)?;
+    m.add("MAX_STORE_ENTRIES", krypto::MAX_STORE_ENTRIES)?;
     m.add("MAX_RANDOM_BYTES", krypto::MAX_RANDOM_BYTES)?;
     m.add("MAX_AAD_BYTES", krypto::MAX_AAD_BYTES)?;
     m.add("MAX_DATA_BYTES", krypto::MAX_DATA_BYTES)?;

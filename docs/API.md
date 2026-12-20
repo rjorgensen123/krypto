@@ -51,7 +51,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");  // new in 0.6.0 — the cr
 pub use secret::{SecretBuf, SecretString};
 pub use kdf::{MasterKey, DerivedKey, hmac_sha256, MAX_MASTER_KEY_BYTES, MAX_DERIVE_INPUT_BYTES};
 pub use aead::{seal, open, reseal, blob_key_id, Alg, seal_with_aad, open_with_aad, reseal_with_aad, MAX_AAD_BYTES};  // reseal: 0.6.0; seal_with_aad, open_with_aad, reseal_with_aad and MAX_AAD_BYTES: 0.9.0
-pub use store::{SecretStore, MAX_STORE_BYTES};
+pub use store::{SecretStore, MAX_STORE_BYTES, MAX_STORE_ENTRIES};  // MAX_STORE_ENTRIES: 0.10.1
 pub use error::Error;
 pub use harden::{close_inherited_fds, drop_filesystem, harden_process, no_new_privs};
 pub use util::{ct_eq, random_bytes, random_bytes_with_limit, sha256, MAX_DATA_BYTES, MAX_RANDOM_BYTES};  // random_bytes_with_limit and MAX_RANDOM_BYTES: 0.7.3; MAX_DATA_BYTES: 0.9.0
@@ -70,6 +70,7 @@ That is the entire root surface. If something is listed here and not exported, t
 wrong.
 
 The size caps: `MAX_MASTER_KEY_BYTES` (4 KiB) and `MAX_STORE_BYTES` (16 MiB) *(0.5.0)*;
+`MAX_STORE_ENTRIES` (65 536) *(0.10.1)* for the number of entries in a store file;
 `MAX_DERIVE_INPUT_BYTES` (1 KiB) *(0.7.0)* for the `info` and `salt` of `derive`, *(0.8.2)* for
 the salt of `password::derive_key`, and *(0.10.0)* for the `info` of the `hpke` functions;
 `MAX_RANDOM_BYTES` (1 MiB) *(0.7.3)* for `random_bytes` and `SecretBuf::random`; `MAX_AAD_BYTES`
@@ -449,6 +450,7 @@ magic "FAFN" (4) | format_ver (1) | alg_id (1) | key_id (16) | nonce (32) | ciph
 
 ```rust
 pub const MAX_STORE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_STORE_ENTRIES: usize = 65_536;   // 0.10.1
 pub struct SecretStore<'a>;   // borrows &MasterKey for its lifetime
 
 impl<'a> SecretStore<'a> {
@@ -499,13 +501,18 @@ File reads are capped at `MAX_STORE_BYTES` (16 MiB), and *(0.7.2)* so are writes
 grow the file past it fails with `Format`, so the store always opens again. The cap counts the
 whole file, header included — 37 bytes in v1, 109 in v2 — and *(0.9.0)* `put` checks it on the
 prospective file size before the value is sealed.
+*(0.10.1)* The number of entries is capped too, at `MAX_STORE_ENTRIES` (65 536), on read and on
+write: a file with more entries is `Format`, and a `put` of a new name into a store that already
+holds that many fails with `Format` before the value is sealed, so the store always opens again.
+Replacing the value of an existing name works as before.
 Name rules: non-empty, ≤ 512 bytes, printable ASCII only (`[\x20-\x7e]`) — names are
 addresses, not secrets, and get listed out. Checked on read as well as on write
 *(0.7.0)*: a store file need not have come from `put`, so `contains` gives `false` for a name that
 breaks them, and `list` gives an empty list for a prefix longer than 512 bytes or with a character
 outside printable ASCII, since no name can start with it.
 
-*(0.9.0)* `put` checks in this order: the name, then the size cap — both `Format` — then it seals
+*(0.9.0)* `put` checks in this order: the name, then the size cap, then *(0.10.1)* the entry cap —
+all `Format` — then it seals
 the value, and last the counter (below). The name rules hold at lookup too, checked first: `get`
 and `delete` give `Format` for a name that breaks them, and `delete` then writes nothing.
 A legal name that is not in
@@ -555,7 +562,8 @@ before anything else in the file is interpreted: the file holds the whole 109-by
 `Auth`; `key_check` matches, else `WrongKey` — the master key does not fit the file;
 `container_mac` matches over `header[0..77]` followed by every byte after the header, else `Auth`
 — the key fits, and the file is not what was written. Last, the structure parses — checked length
-arithmetic, no panic on any input, valid UTF-8, legal names, no duplicate names, else `Format`; in
+arithmetic, no panic on any input, valid UTF-8, legal names, no duplicate names, *(0.10.1)* at most `MAX_STORE_ENTRIES`
+entries, else `Format`; in
 a v2 file whose MAC holds, an invalid structure was written that way. So on a v2 file `open` itself
 proves the master key and the file as a whole: a wrong key fails at `open` with `WrongKey`, and a
 file cut short after its version byte, or a removed, swapped or injected entry, with `Auth`. A
@@ -1367,8 +1375,8 @@ limit. *(0.10.0)* So it is in an HPKE envelope, except an envelope made larger t
 `MAX_HPKE_ENVELOPE_BYTES` and, at `hpke_open_with`, an id changed to another algorithm krypto
 offers, which are `Format`. Outside
 these two, a writer of stored data can sometimes get another answer: `Format` for a store file with
-a changed magic or version byte, or cut to less than those five bytes, or made larger than `MAX_STORE_BYTES`, or replaced by something that is not a regular file, a v1 file cut short or
-broken, or a PHC string changed until it no longer reads; `WrongKey` for a changed salt or
+a changed magic or version byte, or cut to less than those five bytes, or made larger than `MAX_STORE_BYTES`, or replaced by something that is not a regular file, a v1 file cut short,
+broken or *(0.10.1)* given more than `MAX_STORE_ENTRIES` entries, or a PHC string changed until it no longer reads; `WrongKey` for a changed salt or
 `key_check` of a v2 file; `Io` for a store file made unreadable. A caller
 that stores krypto's data where others can write treats an unexpected `Format`, `WrongKey` or `Io`
 on data it wrote itself as a warning.

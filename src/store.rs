@@ -60,9 +60,14 @@ const CTX_V2_KEY_CHECK: &[u8] = b"krypto/store/v2|key-check";
 const CTX_V2_CONTAINER_MAC: &[u8] = b"krypto/store/v2|container-mac";
 
 /// Upper bound on a store file. The store holds small secrets (keys/tokens);
-/// 16 MiB is very generous and prevents OOM on a tampered/bloated file
-/// (bounded input).
+/// 16 MiB is very generous, and no more than that is read from a file. The
+/// number of entries has its own bound, [`MAX_STORE_ENTRIES`].
 pub const MAX_STORE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Upper bound on the number of entries in a store file (0.10.1). The size
+/// bound alone lets a file hold more than a million empty entries, and each
+/// entry takes memory of its own when the file is read.
+pub const MAX_STORE_ENTRIES: usize = 65_536;
 
 /// What an `Alg::Aegis256` blob adds to its value: the 54-byte FAFN header and the 32-byte tag.
 const AEGIS256_BLOB_OVERHEAD: usize = 54 + 32;
@@ -177,6 +182,9 @@ impl<'a> SecretStore<'a> {
     /// `open` reads the file and decrypts nothing, a wrong master key shows as
     /// [`Error::Auth`] from `get`, and a `put` under it stores that entry under
     /// the wrong key, beside the others.
+    ///
+    /// (0.10.1) A file of either version that holds more than
+    /// [`MAX_STORE_ENTRIES`] entries is [`Error::Format`].
     ///
     /// `open` cannot tell a v1 file from a v2 file that has been made into
     /// one: it reads it as v1, with what v1 protects and no more. A caller
@@ -400,6 +408,10 @@ impl<'a> SecretStore<'a> {
     /// counter increases on every write (it is covered by the container MAC).
     /// A v2 store whose counter is at its maximum refuses the write with
     /// [`Error::Hardening`] and writes nothing; it must be rotated first.
+    ///
+    /// (0.10.1) A new name when the store already holds [`MAX_STORE_ENTRIES`]
+    /// entries is [`Error::Format`], and nothing is sealed or written;
+    /// replacing the value of an existing name works as before.
     pub fn put(&mut self, name: &str, secret: &SecretBuf) -> Result<(), Error> {
         validate_name(name)?;
         // (0.9.0) The cap is checked on the size the file WOULD get, before
@@ -411,6 +423,13 @@ impl<'a> SecretStore<'a> {
         if self.prospective_file_len(name, new_blob_len) > MAX_STORE_BYTES {
             return Err(Error::Format(format!(
                 "the store would grow past {MAX_STORE_BYTES} bytes, which `open` refuses"
+            )));
+        }
+        // (0.10.1) A new name past the entry cap is refused here too, before
+        // anything is sealed or written; replacing an existing name is not.
+        if self.entries.len() >= MAX_STORE_ENTRIES && !self.entries.contains_key(name) {
+            return Err(Error::Format(format!(
+                "the store already holds {MAX_STORE_ENTRIES} entries, and `open` refuses more"
             )));
         }
         let dek = self.dek_for(name)?;
@@ -805,6 +824,13 @@ impl<'a> SecretStore<'a> {
         let mut entries = HashMap::new();
         let mut off = header_len;
         while off < data.len() {
+            // Another entry begins: refused before its name or blob is copied
+            // when the store already holds the most it may (0.10.1).
+            if entries.len() >= MAX_STORE_ENTRIES {
+                return Err(Error::Format(format!(
+                    "store holds more than {MAX_STORE_ENTRIES} entries"
+                )));
+            }
             if off + 2 > data.len() {
                 return Err(Error::Format("store truncated (name length)".into()));
             }
